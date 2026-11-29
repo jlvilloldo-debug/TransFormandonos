@@ -18,11 +18,16 @@ const HELP = [
     ['Asignar la ticketera a un proyecto', 'Proyecto → pestaña "Contrato y SLA" → Ticketera.'],
     ['Mandar una nota al NOC', 'Abrí el ticket → "Nota al NOC": arma el mail con el asunto correcto para que el NOC lo tome.']] },
   { id: 'tareas', ic: '📋', t: 'Tareas', hash: ['#/tasks', '/ta'], d: 'Cada tarea pertenece a un proyecto. Las que no tienen proyecto van a Infraestructura.', q: [
+    ['Ver recursos y guardias de un proyecto', 'Proyecto → pestaña "📆 Calendario": quién está de guardia hoy y mañana, la grilla de guardias solo de los recursos asignados (🏗 Equipo), el resumen del período y "Bajar Excel". Para subir un Excel de guardias, usá "Importar Excel" de esa misma pestaña (solo carga a las personas del proyecto). El calendario general sigue en Agenda.'],
     ['Asignar una tarea', 'Proyecto → "📋 Asignar tarea" (o pestaña Tareas → "+ Nueva tarea"). Queda en ese proyecto.'],
     ['Tarea para todos los sitios del proyecto', 'En la tarea → "+ Todos los sitios del proyecto" (útil para preventivos).'],
     ['Pasar las tareas sin proyecto a Infraestructura', 'Creá el proyecto "Infraestructura" y entrá: aparece "Hay N tareas sin proyecto → Pasarlas acá".']] },
   { id: 'inspecciones', ic: '🔍', t: 'Inspecciones y planillas', hash: ['#/insp', '#/tpl', '/in', '/pl'], d: 'Las inspecciones se hacen con las planillas (plantillas) del proyecto.', q: [
     ['Hacer una inspección', 'Proyecto → Inspecciones → "+ Nueva": se ofrecen solo las planillas y los sitios del proyecto.'],
+    ['Corregir una inspección ya enviada', 'Abrí el informe → "✏️ Reabrir para corregir", escribí el motivo: vuelve a borrador, corregís respuestas, fotos, notas o el sitio (📍 Cambiar sitio) y la completás de nuevo. Queda registrado quién y por qué.'],
+    ['Ver una foto grande', 'En el informe, tocá la foto. Desde ahí también la podés guardar en el teléfono.'],
+    ['Recuperar algo borrado', 'Inspecciones → "🗑 Papelera": lo borrado queda 30 días con sus fotos. Supervisión lo recupera con "↩ Recuperar".'],
+    ['Me pidió ingresar de nuevo', 'No se pierde nada: lo que cargás queda en el teléfono. Tocá el aviso "Tu sesión se cortó", ingresá y se envía solo.'],
     ['Elegir las planillas de un proyecto', 'Proyecto → Planillas → "Agregar desde la biblioteca". "Quitar" la saca del proyecto (no la borra).'],
     ['Crear una planilla nueva', 'Arriba → Plantillas (biblioteca de todas) → nueva. Después agregala al proyecto desde Planillas.'],
     ['Importar una planilla en PDF', 'Plantillas → "📄 Importar PDF". Lee plantillas exportadas de SafetyCulture, informes de InspectApp y otros PDF con texto. Revisás y corregís en la vista previa y tocás Crear. El PDF original queda guardado (botón "📄 PDF original" en la plantilla). Las preguntas condicionales quedan visibles con la aclaración «completar si…».'],
