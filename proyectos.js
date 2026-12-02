@@ -407,7 +407,7 @@ function editProject(p){
     <button class="btn sec small" id="pe-add" type="button" style="margin-top:6px">+ Elemento</button>
     <p class="muted sm" style="margin:6px 0 0">Ej.: Access Point (unidades, con serie) · Cámara (unidades, con serie) · Fibra óptica (metros) · Puesto de trabajo (puestos) · UPS, router, switch…</p>
     <label style="margin-top:14px">Pestañas que usa este proyecto</label>
-    <div class="row" style="gap:6px;flex-wrap:wrap">${PJ_SECS.filter(([k]) => !['res', 'stk', 'cal'].includes(k)).map(([k, t]) => `<label class="pill" style="cursor:pointer;font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" class="pe-mod" value="${k}" style="width:auto;margin:0" ${!p.modules?.length || p.modules.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${PJ_SECS.filter(([k]) => !['res', 'stk', 'cal', 'fil'].includes(k)).map(([k, t]) => `<label class="pill" style="cursor:pointer;font-weight:400;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" class="pe-mod" value="${k}" style="width:auto;margin:0" ${!p.modules?.length || p.modules.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div>
     <p class="muted sm" style="margin:4px 0 0">Las que no marques no aparecen dentro del proyecto. Resumen siempre está.</p>
     ${isNew ? '' : `<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin-top:14px"><input type="checkbox" id="pe-a" style="width:auto" ${p.active ? 'checked' : ''}> Proyecto activo (desmarcar para cerrarlo)</label>`}
     <div class="err" id="pe-err"></div>
@@ -448,7 +448,7 @@ function editProject(p){
     const row = { name: $('#pe-n').value.trim(), short_name: $('#pe-sn').value.trim() || null, client: $('#pe-c').value.trim() || null, contract: $('#pe-k').value.trim() || null, kind: $('#pe-t').value,
       start_date: $('#pe-s').value || null, end_date: $('#pe-e').value || null, description: $('#pe-d').value.trim() || null,
       stages: st, done_stage: $('#pe-ds').value || null, elements: els, active: isNew ? true : $('#pe-a').checked,
-      modules: (() => { const m = [...document.querySelectorAll('.pe-mod:checked')].map(x => x.value); return m.length === PJ_SECS.length - 3 ? null : m; })() };
+      modules: (() => { const m = [...document.querySelectorAll('.pe-mod:checked')].map(x => x.value); return m.length === PJ_SECS.length - 4 ? null : m; })() };
     if (row.start_date && row.end_date && row.end_date < row.start_date) return ($('#pe-err').textContent = 'El fin no puede ser antes del inicio.');
     $('#pe-ok').disabled = true;
     const { data, error } = isNew ? await sb.from('projects').insert({ ...row, org_id: me.org_id, created_by: me.id }).select('id').single()
@@ -469,9 +469,11 @@ function editProject(p){
 }
 
 let PTAB = 'res';
+/* 📁 Archivos (pjarchivos.js, se carga a demanda): si falla o no está habilitado, el resto sigue igual */
+async function pjfHook(fn, ...a){ try { await needLib('pjf'); return typeof window[fn] === 'function' ? await window[fn](...a) : null; } catch { return null; } }
 /* Pestañas del proyecto: todo lo del proyecto en un solo lugar. Cada proyecto elige cuáles usa (Editar proyecto). */
 const PJ_SECS = [['res', 'Resumen'], ['tk', '🎫 Tickets'], ['ta', '📋 Tareas'], ['in', '🔍 Inspecciones'], ['pl', '📄 Planillas'], ['sit', '📍 Sitios y mapa'],
-  ['inv', '📦 Inventario'], ['stk', '🧰 Stock y materiales'], ['ba', '🗺 Bases y cuadrillas'], ['gan', '📅 Gantt'], ['es', '📊 Estadísticas'], ['sla', '📑 Contrato y SLA'], ['cal', '📆 Calendario']];
+  ['inv', '📦 Inventario'], ['stk', '🧰 Stock y materiales'], ['ba', '🗺 Bases y cuadrillas'], ['gan', '📅 Gantt'], ['es', '📊 Estadísticas'], ['sla', '📑 Contrato y SLA'], ['cal', '📆 Calendario'], ['fil', '📁 Archivos']];
 async function viewProject(v, id, sec){
   const [projects, psAll, sites, contrs, tasks] = await Promise.all([loadProjects(), loadPS(), loadSitesMap(), loadContractors().catch(() => []), loadAllTasks().catch(() => [])]);
   const p = projects.find(x => x.id === id);
@@ -484,7 +486,7 @@ async function viewProject(v, id, sec){
   const manage = isManager() && canWrite();
   const sm = projSummary(p, ctx.ps);
   const mods = Array.isArray(p.modules) && p.modules.length ? new Set(['res', ...p.modules]) : null;
-  const secs = PJ_SECS.filter(([k]) => !mods || mods.has(k) || k === 'stk' || k === 'cal').filter(([k]) => !(isContractor() && ['es', 'pl', 'sla', 'ba', 'stk', 'cal'].includes(k)) && (k !== 'stk' || can('stock')));
+  const secs = PJ_SECS.filter(([k]) => !mods || mods.has(k) || k === 'stk' || k === 'cal' || k === 'fil').filter(([k]) => !(isContractor() && ['es', 'pl', 'sla', 'ba', 'stk', 'cal'].includes(k)) && (k !== 'stk' || can('stock')));
   const cur = secs.some(([k]) => k === sec) ? sec : 'res';
   const openT = tasks.filter(t => taskOpen(t) && t.project_id === p.id).length;
   const badge = { sit: sm.n || '', inv: equip.length ? equip.length + (equip.some(e => eqFailLate(e) || eqRmaLate(e)) ? ' ⚠' : '') : '', ta: openT || '' };
@@ -518,7 +520,7 @@ async function viewProject(v, id, sec){
       sb.from('kmz_imports').select('file_name,at,by_name,summary').eq('project_id', p.id).order('at', { ascending: false }).limit(5).then(({ data }) => {
         if (!data?.length || !$('#pj-kmzlast')) return; const k = data[0], sm = k.summary || {};
         $('#pj-kmzlast').insertAdjacentHTML('beforeend', `<div>Último KMZ: <b>${esc(k.file_name)}</b> · ${fmtDT(k.at)} · ${esc(k.by_name || '')}${sm.vinculos_nuevos != null ? ` · ${sm.sitios_nuevos || 0} sitios y ${sm.vinculos_nuevos || 0} enlaces nuevos, ${(sm.sitios_act || 0) + (sm.vinculos_act || 0)} actualizados` : ''}${data.length > 1 ? ` · ${data.length} subidas` : ''}</div>`); }).catch(() => {});
-      projSites($('#pj-sl'), ctx); try { await viewMap($('#pj-map')); } catch (e){ $('#pj-map').innerHTML = ''; } } else if (cur === 'gan') projGantt(body, ctx); else if (cur === 'inv') projInventory(body, ctx);
+      projSites($('#pj-sl'), ctx); try { await viewMap($('#pj-map')); } catch (e){ $('#pj-map').innerHTML = ''; } } else if (cur === 'gan'){ ctx.pf = await pjfHook('pjfLinked', p.id); projGantt(body, ctx); } else if (cur === 'inv') projInventory(body, ctx);
     else if (cur === 'sla') await tkProjSla(body, p);
     else if (cur === 'tk') await (isManager() ? viewMesa(body, p.id) : viewTickets(body));
     else if (cur === 'ta') await viewTasks(body);
@@ -526,7 +528,8 @@ async function viewProject(v, id, sec){
     else if (cur === 'es') await viewStats(body);
     else if (cur === 'ba'){ await needLib('bases'); await viewBases(body, p.id); }
     else if (cur === 'pl') await projPlanillas(body, ctx);
-    else if (cur === 'cal') await hhProjCal(body, p, tasks);
+    else if (cur === 'cal'){ await hhProjCal(body, p, tasks); pjfHook('pjfCalCard', body, p); }
+    else if (cur === 'fil'){ await needLib('pjf'); await pjfView(body, p); }
     else if (cur === 'stk'){ await needLib('stock'); await viewStock(body, 'p', p.id); }
   } catch (e){ body.innerHTML = `<div class="card"><b>${/OFFLINE|NEEDS_ONLINE/.test(e.message) || isNetErr(e) ? 'Sin conexión' : 'No se pudo abrir'}</b><p class="muted">${esc(errText(e))}</p></div>`; }
 }
@@ -723,11 +726,12 @@ function psModal(ctx, x){
       ${site.lat ? `<a class="btn sec small" target="_blank" rel="noopener noreferrer" href="${mapsLink(site.lat, site.lng)}">Cómo llegar</a>` : ''}
       ${x.last_inspection_id ? `<button class="btn sec small" id="pm-inf">Ver última acta</button>` : ''}
     </div>
-    ${x.notes ? `<p class="sm" style="white-space:pre-wrap">${esc(x.notes)}</p>` : ''}
+    ${x.notes ? `<p class="sm" style="white-space:pre-wrap">${esc(x.notes)}</p>` : ''}<div id="pm-pjf"></div>
     <h3 style="margin-top:16px">Historial</h3>
     <div class="sm" style="max-height:220px;overflow:auto">${(x.history || []).slice().reverse().map(h => `<div style="padding:4px 0;border-bottom:1px solid var(--line)">${fmtDT(h.at)} · <b>${esc(h.by || '')}</b> · ${esc(h.tipo)}${h.de ? ': ' + esc(typeof h.de === 'string' ? h.de : JSON.stringify(h.de)) + ' →' : ':'} ${esc(typeof h.a === 'string' ? h.a : h.a ? Object.entries(h.a).map(([k, n]) => (p.elements || []).find(e => e.id === k)?.name + ' ' + n).join(', ') : '')}${h.motivo ? ` <span class="muted">(${esc(h.motivo)})</span>` : ''}</div>`).join('') || '<span class="muted">Sin movimientos.</span>'}</div>
     ${manage && online() ? '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn danger small" id="pm-rm">Quitar del proyecto</button></div>' : ''}`, { wide: true });
   $('#pm-x').onclick = m.close;
+  pjfHook('pjfSiteBox', m.el.querySelector('#pm-pjf'), p.id, x.site_id);
   $('#pm-inf')?.addEventListener('click', () => { m.close(); location.hash = '#/informe/' + x.last_inspection_id; });
   $('#pm-prog')?.addEventListener('click', () => progressModal(ctx, x));
   $('#pm-dates')?.addEventListener('click', () => datesModal(ctx, [x]));
@@ -1148,12 +1152,15 @@ let GVIEW = 'plan';
 function projGantt(box, ctx){
   const { p, acts, ps, siteById, contrs } = ctx;
   const manage = isManager() && canWrite();
-  const has = acts.length > 0;
+  const has = acts.length > 0, pf = ctx.pf && ctx.pf.rows.length ? ctx.pf : null;
   try { GVIEW = localStorage.getItem('ia_gview') || GVIEW; } catch {}
-  const view = has ? GVIEW : 'auto';
+  const view = GVIEW === 'pf' ? (pf ? 'pf' : has ? 'plan' : 'auto') : has ? GVIEW : 'auto';
+  let pfInfo = null;
   const cName = id => contrs.find(c => c.id === id)?.name || 'Sin asignar';
   let groups = [];
-  if (view === 'plan' && has){
+  if (view === 'pf'){
+    pfInfo = pjfGanttGroups(pf); groups = pfInfo.groups;
+  } else if (view === 'plan' && has){
     const crit = criticalSet(acts), byPhase = new Map();
     for (const a of acts){
       const pct = actProgress(a, ctx), rr = actReal(a, ctx), bs = barStatus(a.start_date, a.end_date, pct, !!rr.re);
@@ -1177,15 +1184,16 @@ function projGantt(box, ctx){
   const nProg = ps.filter(x => x.start_date || x.proposed_start).length;
   const late = groups.flatMap(g => g.rows).filter(r => r.c === 'red').length, risk = groups.flatMap(g => g.rows).filter(r => r.c === 'amber').length;
   box.innerHTML = `<div class="card">
-    <div class="row between"><div class="row">${has ? `<div class="seg" style="margin:0"><button type="button" data-gv="plan" class="${view === 'plan' ? 'on' : ''}">📊 Gantt subido (${acts.length})</button><button type="button" data-gv="auto" class="${view === 'auto' ? 'on' : ''}">Por sitios (automático)</button></div>` : '<b>Gantt automático por sitios</b>'}</div>
+    <div class="row between"><div class="row">${has || pf ? `<div class="seg" style="margin:0">${has ? `<button type="button" data-gv="plan" class="${view === 'plan' ? 'on' : ''}">📊 Gantt subido (${acts.length})</button>` : ''}<button type="button" data-gv="auto" class="${view === 'auto' ? 'on' : ''}">Por sitios (automático)</button>${pf ? `<button type="button" data-gv="pf" class="${view === 'pf' ? 'on' : ''}" title="${esc(pf.docs.map(d => d.title + ' v' + d.version).join(' · '))}">📁 Según planilla (${pf.rows.length})</button>` : ''}</div>` : '<b>Gantt automático por sitios</b>'}</div>
       <div class="row">${manage && online() ? `<label class="btn sec small" style="margin:0">${has ? 'Reemplazar Gantt' : 'Subir Gantt (Excel)'}<input type="file" accept=".xlsx,.xls,.csv" id="gt-xl" class="hidden"></label><button class="btn sec small" id="gt-add">+ Actividad</button>` : ''}<button class="btn sec small" id="gt-exp">Exportar Excel</button></div></div>
-    ${!has ? `<p class="muted sm" style="margin:8px 0 0">La app arma este Gantt sola con las fechas de inicio y fin de cada sitio (las propuestas sin validar se ven punteadas). Si tenés un Gantt armado en Excel, subilo con <b>Subir Gantt</b>: no es obligatorio.</p>` : ''}
+    ${view === 'pf' ? `<p class="muted sm" style="margin:8px 0 0">📁 Fechas de la planilla ${pf.docs.map(d => `<b>${esc(d.title)}</b> v${d.version}`).join(', ')} (punteado: programada · verde: realizada). Se cambian subiendo la versión nueva en 📁 Archivos.${pfInfo.sinFecha ? ` ${pfInfo.sinFecha} de ${pfInfo.total} filas todavía sin fecha.` : ''}</p>` : !has ? `<p class="muted sm" style="margin:8px 0 0">La app arma este Gantt sola con las fechas de inicio y fin de cada sitio (las propuestas sin validar se ven punteadas). Si tenés un Gantt armado en Excel, subilo con <b>Subir Gantt</b>: no es obligatorio.</p>` : ''}
     <div class="row" style="margin-top:10px;gap:16px"><span class="sm">${semDot('red')}Atrasadas <b>${late}</b></span><span class="sm">${semDot('amber')}En riesgo <b>${risk}</b></span>${view === 'auto' ? `<span class="sm muted">${nProg} de ${ps.length} sitios con fechas</span>` : ''}</div></div>
-    <div class="card" style="padding:0;overflow:hidden">${groups.flatMap(g => g.rows).length ? ganttHTML(groups) : `<div class="empty" style="padding:30px">${view === 'auto' ? 'Todavía no hay sitios con fechas. Programalas en la pestaña Sitios (o que la contratista las proponga).' : 'Sin actividades.'}</div>`}</div>`;
+    <div class="card" style="padding:0;overflow:hidden">${groups.flatMap(g => g.rows).length ? ganttHTML(groups) : `<div class="empty" style="padding:30px">${view === 'pf' ? 'La planilla vinculada todavía no tiene fechas programadas ni realizadas.' : view === 'auto' ? 'Todavía no hay sitios con fechas. Programalas en la pestaña Sitios (o que la contratista las proponga).' : 'Sin actividades.'}</div>`}</div>`;
   box.querySelectorAll('[data-gv]').forEach(b => b.onclick = () => { GVIEW = b.dataset.gv; try { localStorage.setItem('ia_gview', GVIEW); } catch {} projGantt(box, ctx); });
   box.querySelectorAll('[data-gid]').forEach(r => r.onclick = () => {
     const id = r.dataset.gid;
     if (id.startsWith('ps:')) return psModal(ctx, ps.find(x => x.id === id.slice(3)));
+    if (id.startsWith('pf:')) return pjfRowModal(pf, id);
     actModal(ctx, acts.find(a => a.id === id));
   });
   bindTips(box);
