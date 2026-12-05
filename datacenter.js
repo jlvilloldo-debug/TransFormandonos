@@ -1,6 +1,6 @@
 /* =====================================================================
-   InspectApp · Transformándonos — v4.4
-   Herramientas → Relevamiento DC
+   InspectApp · Transformándonos — v4.4 (5.35: también dentro de cada proyecto)
+   Herramientas → Relevamiento DC  ·  Proyecto → 🗄️ Data center
    Data centers, salas, plano, racks, equipos, paneles, cableado con
    recorrido punta a punta, energía, carriers, VLAN/IP, etiquetas QR,
    historial, importación del Excel de racks y exportación.
@@ -719,7 +719,7 @@ function dcRefresh(){
 }
 const dcBack = (label, hash) => `<button class="btn sec small noprint" data-dcback="${esc(hash)}">← ${esc(label)}</button>`;
 // "Volver" sin JavaScript en línea: el destino viaja como dato y solo se aceptan rutas internas del módulo
-document.addEventListener('click', e => { const b = e.target.closest('[data-dcback]'); if (b && /^#\/tools(\/|$)/.test(b.dataset.dcback)) location.hash = b.dataset.dcback; });
+document.addEventListener('click', e => { const b = e.target.closest('[data-dcback]'); if (b && (/^#\/tools(\/|$)/.test(b.dataset.dcback) || /^#\/proj\/[0-9a-f-]{36}\/dc$/.test(b.dataset.dcback))) location.hash = b.dataset.dcback; });
 function dcTopBar(extra = ''){
   return `<div class="row between noprint" style="margin-bottom:10px">${extra}<div class="row" style="gap:6px;margin-left:auto"><button class="dc-warnbtn hidden" id="dc-warn"></button><button class="dc-net" id="dc-net"></button></div></div>`;
 }
@@ -745,7 +745,32 @@ async function dcViewList(v){
   // también los creados sin señal en este teléfono
   const pendDc = (await DCDB.all('out').catch(() => [])).filter(o => o.kind === 'dc' && o.org_id === me.org_id && !list.some(l => l.id === o.id));
   list = list.concat(pendDc.map(o => ({ id: o.id, kind: 'dc', data: o.data, _local: true }))).filter(x => x.org_id === undefined || x.org_id === me.org_id);
-  // resumen con lo que está descargado
+  const sums = await dcSums(list);
+  // a qué proyecto pertenece cada data center (por el sitio vinculado)
+  const pj = await dcProjIndex();
+  const canMove = dcCanW() && !dcContr() && typeof isManager === 'function' && isManager();
+  const canNew = dcCanW() && !dcContr();
+  const render = () => {
+    v.innerHTML = `
+      ${dcTopBar(dcBack('Herramientas', '#/tools'))}
+      <div class="card"><div class="dc-head"><div class="dc-ico">🗄️</div><div class="grow"><h1>Relevamiento DC</h1>
+        <p class="muted sm" style="margin:4px 0 0">Racks, equipos, paneles y cableado de cada data center, con el recorrido punta a punta de cada conexión. Funciona sin señal: lo que cargues queda en el teléfono y se envía solo cuando vuelve internet.</p></div>
+        <div class="row" style="gap:8px">${canNew ? '<button class="btn" id="dc-new">+ Data center</button>' : ''}<button class="btn sec" id="dc-scan">📷 Escanear QR</button><button class="btn sec" id="dc-models">📚 Modelos</button></div></div>
+        ${fromCache ? '<p class="sm" style="margin:10px 0 0;color:var(--amber)">📴 Sin señal: se muestra la última lista descargada en este teléfono.</p>' : ''}</div>
+      ${list.length ? `<div class="dc-grid">${list.map(d => dcCardHTML(d, sums.get(d.id) || {}, dcProjNames(d, pj), canMove && !d._local)).join('')}</div>`
+      : `<div class="card dc-empty"><span class="e">🗄️</span><b>Todavía no hay data centers</b><p>${canNew ? 'Creá el primero con <b>+ Data center</b>, o importá tu Excel de racks.' : 'Cuando tu empresa cargue uno, aparece acá.'}</p></div>`}`;
+    dcBindTop(v);
+    v.querySelectorAll('[data-dc]').forEach(c => c.onclick = e => { if (e.target.closest('[data-dcmove]')) return; try { sessionStorage.removeItem('ia_dc_from'); } catch {} dcGo(c.dataset.dc); });
+    v.querySelectorAll('[data-dcmove]').forEach(b => b.onclick = e => { e.stopPropagation(); const d = list.find(x => x.id === b.dataset.dcmove); if (d) dcPickProject(d); });
+    $('#dc-new')?.addEventListener('click', () => dcEditDC(null));
+    $('#dc-scan').onclick = dcScanQR;
+    $('#dc-models').onclick = () => dcGo('modelos');
+  };
+  render(); DCS.render = null;
+}
+
+/* Resumen de cada data center con lo descargado en el teléfono (racks, equipos, ocupación) */
+async function dcSums(list){
   const sums = new Map();
   for (const d of list){
     const rows = (await DCDB.bySite(d.id).catch(() => [])).filter(o => !o.deleted && o.org_id === me.org_id);
@@ -763,16 +788,11 @@ async function dcViewList(v){
     });
     sums.set(d.id, { racks: racks.length, devs: devs.filter(x => !['ciego', 'ordenador'].includes(x.data.role)).length, cables: rows.filter(o => o.kind === 'cable').length, unk: devs.filter(x => x.data.role === 'desconocido' || x.data.status === 'desconocido').length, sky, dl });
   }
-  const canNew = dcCanW() && !dcContr();
-  const render = () => {
-    v.innerHTML = `
-      ${dcTopBar(dcBack('Herramientas', '#/tools'))}
-      <div class="card"><div class="dc-head"><div class="dc-ico">🗄️</div><div class="grow"><h1>Relevamiento DC</h1>
-        <p class="muted sm" style="margin:4px 0 0">Racks, equipos, paneles y cableado de cada data center, con el recorrido punta a punta de cada conexión. Funciona sin señal: lo que cargues queda en el teléfono y se envía solo cuando vuelve internet.</p></div>
-        <div class="row" style="gap:8px">${canNew ? '<button class="btn" id="dc-new">+ Data center</button>' : ''}<button class="btn sec" id="dc-scan">📷 Escanear QR</button><button class="btn sec" id="dc-models">📚 Modelos</button></div></div>
-        ${fromCache ? '<p class="sm" style="margin:10px 0 0;color:var(--amber)">📴 Sin señal: se muestra la última lista descargada en este teléfono.</p>' : ''}</div>
-      ${list.length ? `<div class="dc-grid">${list.map(d => {
-        const s = sums.get(d.id) || {};
+  return sums;
+}
+
+/* Tarjeta de un data center (lista de Herramientas y pestaña del proyecto) */
+function dcCardHTML(d, s = {}, proj = null, canMove = false){
         return `<div class="dc-card" data-dc="${esc(d.id)}">
           <div class="row between" style="align-items:flex-start"><div style="min-width:0"><b style="font-size:16px">${esc(d.data.name || 'Data center')}</b>
           <div class="muted sm">${esc([d.data.client, d.data.address].filter(Boolean).join(' · ') || 'Sin datos de cliente')}</div></div>
@@ -780,27 +800,24 @@ async function dcViewList(v){
           ${s.sky && s.sky.length ? `<div class="dc-sky" title="Ocupación de cada rack">${s.sky.map(p => `<i style="height:${Math.max(6, p)}%;background:${dcHeat(p)}"></i>`).join('')}</div>
           <div class="row sm muted" style="gap:14px"><span><b style="color:var(--text)">${s.racks}</b> racks</span><span><b style="color:var(--text)">${s.devs}</b> equipos</span><span><b style="color:var(--text)">${s.cables}</b> conexiones</span>${s.unk ? `<span style="color:var(--red)"><b>${s.unk}</b> a identificar</span>` : ''}</div>`
           : `<div class="dc-sky" style="justify-content:center;align-items:center;color:var(--muted);font-size:12px">${online() ? 'Abrilo para descargarlo al teléfono' : 'No descargado en este teléfono'}</div>`}
-        </div>`; }).join('')}</div>`
-      : `<div class="card dc-empty"><span class="e">🗄️</span><b>Todavía no hay data centers</b><p>${canNew ? 'Creá el primero con <b>+ Data center</b>, o importá tu Excel de racks.' : 'Cuando tu empresa cargue uno, aparece acá.'}</p></div>`}`;
-    dcBindTop(v);
-    v.querySelectorAll('[data-dc]').forEach(c => c.onclick = () => dcGo(c.dataset.dc));
-    $('#dc-new')?.addEventListener('click', () => dcEditDC(null));
-    $('#dc-scan').onclick = dcScanQR;
-    $('#dc-models').onclick = () => dcGo('modelos');
-  };
-  render(); DCS.render = null;
+          ${proj ? `<div class="row sm" style="gap:6px;margin-top:8px;flex-wrap:wrap">${proj.map(n => `<span class="pill p-info">📁 ${esc(n)}</span>`).join('')}</div>` : ''}
+          ${canMove ? `<div class="row" style="margin-top:8px"><button type="button" class="btn sec small" data-dcmove="${esc(d.id)}" style="margin:0">📁 Pasar a proyecto…</button></div>` : ''}
+        </div>`;
 }
 
-/* alta / edición del data center */
-async function dcEditDC(dc){
-  const d = dc ? dc.data : {};
+/* alta / edición del data center
+   opt.project: se crea desde la pestaña 🗄️ Data center de un proyecto (queda vinculado a ese proyecto) */
+async function dcEditDC(dc, opt = {}){
+  const d = dc ? dc.data : {}, pj = opt.project || null;
   let sites = []; try { sites = await cached('sites-min2', () => sb.from('sites').select('id,name,kind,traza,address,grupo').eq('active', true).order('name').limit(2000)); } catch {}
+  const defNew = !dc && !!pj;
   const m = modal(`<h2>${dc ? 'Datos del data center' : 'Nuevo data center'}</h2>
+    ${pj ? `<p class="muted sm" style="margin-top:0">Se crea dentro del proyecto <b>${esc(pj.name)}</b>.</p>` : ''}
     <label>Nombre *</label><input id="dce-n" maxlength="120" value="${esc(d.name || '')}" placeholder="Ej.: Suipacha 150">
-    <label>Cliente</label><input id="dce-c" maxlength="120" value="${esc(d.client || '')}">
+    <label>Cliente</label><input id="dce-c" maxlength="120" value="${esc(d.client || pj?.client || '')}">
     <label>Dirección</label><input id="dce-a" maxlength="200" value="${esc(d.address || '')}">
-    <label>Vincular con un sitio de la app (para inspecciones y tareas)</label>
-    <select id="dce-s"><option value="">— Ninguno —</option>${(sites || []).map(s => `<option value="${esc(s.id)}" ${d.site_ref === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+    <label>${pj ? 'Sitio del data center (se suma al proyecto)' : 'Vincular con un sitio de la app (para inspecciones, tareas y proyectos)'}</label>
+    <select id="dce-s">${pj ? '' : '<option value="">— Ninguno —</option>'}<option value="__new" ${defNew ? 'selected' : ''}>＋ Crear un sitio nuevo con el nombre del data center</option>${(sites || []).map(s => `<option value="${esc(s.id)}" ${d.site_ref === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
     <label>Notas</label><textarea id="dce-o" maxlength="2000">${esc(d.notes || '')}</textarea>
     ${dc ? '' : `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="dce-room" checked style="width:auto"> Crear "Sala de equipos" y "Sala de carrier"</label>`}
     <div class="err" id="dce-e"></div>
@@ -808,17 +825,148 @@ async function dcEditDC(dc){
   $('#dce-x').onclick = m.close;
   $('#dce-g').onclick = async () => {
     const name = dcTxt($('#dce-n').value, 120); if (!name) return ($('#dce-e').textContent = 'Poné un nombre.');
-    const ref = $('#dce-s').value; const data = { ...d, name, client: dcTxt($('#dce-c').value, 120), address: dcTxt($('#dce-a').value, 200), site_ref: DC_UUID.test(ref) ? ref : null, notes: dcTxt($('#dce-o').value, 2000), contractors: Array.isArray(d.contractors) ? d.contractors : [] };
+    const ref = $('#dce-s').value, newSite = ref === '__new';
+    if ((newSite || pj) && !online()) return ($('#dce-e').textContent = pj ? 'Para crearlo dentro del proyecto hace falta señal.' : 'Para crear el sitio hace falta señal. Elegí "Ninguno" y vinculalo después.');
+    const data = { ...d, name, client: dcTxt($('#dce-c').value, 120), address: dcTxt($('#dce-a').value, 200), site_ref: DC_UUID.test(ref) ? ref : (newSite ? null : (ref === '' ? null : d.site_ref || null)), notes: dcTxt($('#dce-o').value, 2000), contractors: Array.isArray(d.contractors) ? d.contractors : [] };
+    $('#dce-g').disabled = true;
     try {
-      const o = await dcSave('dc', dc?.id, data, { site: dc?.id });
+      let o = await dcSave('dc', dc?.id, data, { site: dc?.id });
       if (!dc){
         DCS.site = o.id; DCS.objs = new Map([[o.id, o]]);
         if ($('#dce-room')?.checked) await dcSaveMany([{ kind: 'room', data: { name: 'Sala de equipos', kind: 'sala', cols: 12, rows: 6 }, site: o.id }, { kind: 'room', data: { name: 'Sala de carrier', kind: 'carrier', cols: 6, rows: 3 }, site: o.id }]);
         await DCDB.put('meta', Date.now(), `${CUR_UID}:dl:${o.id}`);
-        m.close(); dcReindex(); dcGo(o.id);
-      } else { m.close(); dcReindex(); dcRefresh(); }
-    } catch (e){ $('#dce-e').textContent = errText(e); }
+      }
+      if (pj) await dcLinkToProject(o, pj.id);
+      else if (newSite) await dcEnsureSite(o);
+      m.close(); dcReindex();
+      if (!dc){
+        try { pj ? sessionStorage.setItem('ia_dc_from', JSON.stringify({ dc: o.id, p: pj.id })) : sessionStorage.removeItem('ia_dc_from'); } catch {}
+        dcGo(o.id);
+      } else dcRefresh();
+    } catch (e){ $('#dce-g').disabled = false; $('#dce-e').textContent = errText(e); }
   };
+}
+
+/* =====================================================================
+   DATA CENTER ↔ PROYECTO
+   El relevamiento no se copia: el data center se vincula con un sitio
+   de la app (data.site_ref) y ese sitio se suma al proyecto.
+   ===================================================================== */
+/* sitio de cada proyecto → nombres de proyecto (para la etiqueta 📁 de la lista) */
+async function dcProjIndex(){
+  try {
+    if (typeof loadProjects !== 'function' || typeof loadPS !== 'function') return null;
+    const [projects, ps] = await Promise.all([loadProjects(), loadPS()]);
+    const name = new Map((projects || []).map(p => [p.id, p.name]));
+    const bySite = new Map();
+    for (const x of ps || []){ const n = name.get(x.project_id); if (!n) continue; if (!bySite.has(x.site_id)) bySite.set(x.site_id, []); bySite.get(x.site_id).push(n); }
+    return bySite;
+  } catch { return null; }
+}
+const dcProjNames = (d, idx) => { const l = idx && d.data?.site_ref ? idx.get(d.data.site_ref) : null; return l && l.length ? [...new Set(l)] : null; };
+
+/* Devuelve el sitio del data center; si no tiene (o el sitio ya no existe), crea uno con su nombre y lo vincula */
+async function dcEnsureSite(dcRow){
+  if (!online()) throw new Error('NEEDS_ONLINE');
+  if (!dcCanW()) throw new Error('Licencia vencida o suspendida: solo lectura.');
+  await dcOpenSite(dcRow.id);                                  // versión al día: no se pisan cambios de otro técnico
+  const dc = DCS.objs.get(dcRow.id) || dcRow, d = dc.data || {};
+  let siteId = DC_UUID.test(d.site_ref || '') ? d.site_ref : null;
+  if (siteId){ const { data: s, error } = await sb.from('sites').select('id').eq('id', siteId).maybeSingle(); if (error) throw error; if (!s) siteId = null; }
+  if (siteId) return siteId;
+  const name = dcTxt(d.name || 'Data center', 120);
+  const ins = await sb.from('sites').insert({ org_id: me.org_id, name, kind: 'sala', address: d.address || null, active: true, notes: 'Creado desde Relevamiento DC' }).select('id').single();
+  if (ins.error){
+    if (!/duplicate|unique/i.test(ins.error.message)) throw ins.error;
+    const ex = await sb.from('sites').select('id').eq('name', name).eq('kind', 'sala').limit(1).maybeSingle();   // ya existía un sitio con ese nombre: se usa ese
+    if (ex.error || !ex.data) throw ins.error;
+    siteId = ex.data.id;
+  } else siteId = ins.data.id;
+  await dcSave('dc', dc.id, { ...d, site_ref: siteId }, { site: dc.id });
+  for (const k of ['sites-map', 'sites-min2']) await IDB.del('kv', CUR_UID + ':' + k).catch(() => {});
+  return siteId;
+}
+
+/* Pasa un data center a un proyecto: sitio + sitio en el proyecto + pestaña visible */
+async function dcLinkToProject(dcRow, pid){
+  const projects = await loadProjects(); const p = (projects || []).find(x => x.id === pid);
+  if (!p) throw new Error('No se encontró el proyecto (o no tenés acceso).');
+  const siteId = await dcEnsureSite(dcRow);
+  const ps = await sb.from('project_sites').insert({ org_id: me.org_id, project_id: pid, site_id: siteId, planned: {} });
+  if (ps.error && !/duplicate|unique/i.test(ps.error.message)) throw ps.error;
+  if (Array.isArray(p.modules) && p.modules.length && !p.modules.includes('dc')){
+    const { error } = await sb.from('projects').update({ modules: [...p.modules, 'dc'] }).eq('id', pid);
+    if (error) toast('Quedó vinculado, pero no se pudo mostrar la pestaña Data center: activala en Editar proyecto.');
+  }
+  for (const k of ['ps-all', 'sites-map', 'sites-min2', 'projects']) await IDB.del('kv', CUR_UID + ':' + k).catch(() => {});
+  return true;
+}
+
+/* Herramientas → "📁 Pasar a proyecto…" */
+async function dcPickProject(dcRow){
+  if (!needOnline()) return;
+  let projects = []; try { projects = ((await loadProjects()) || []).filter(p => p.active !== false); } catch (e){ return toast(errText(e)); }
+  const m = modal(`<h2>📁 Pasar a proyecto</h2>
+    <p class="muted sm">El relevamiento de <b>${esc(dcRow.data?.name || 'Data center')}</b> no se copia ni se mueve: queda vinculado al proyecto a través de su sitio. Lo cargado, el historial y lo descargado en los teléfonos se conservan, y sigue apareciendo en Herramientas.</p>
+    <label>Proyecto</label><select id="dcm-p"><option value="">— Elegí un proyecto —</option>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+    <p class="muted sm">¿Todavía no existe? <button type="button" class="link" id="dcm-new">＋ Crear el proyecto</button> y después, en su pestaña 🗄️ Data center, tocá "Vincular uno existente".</p>
+    <div class="err" id="dcm-e"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="dcm-x">Cancelar</button><button class="btn" id="dcm-ok">Pasar al proyecto</button></div>`);
+  $('#dcm-x').onclick = m.close;
+  $('#dcm-new').onclick = () => { m.close(); if (typeof editProject === 'function') editProject(null); };
+  $('#dcm-ok').onclick = async () => {
+    const pid = $('#dcm-p').value; if (!pid) return ($('#dcm-e').textContent = 'Elegí un proyecto.');
+    const b = $('#dcm-ok'); b.disabled = true; b.textContent = 'Vinculando…';
+    try { await dcLinkToProject(dcRow, pid); m.close(); toast('Listo: el data center ya está en el proyecto.'); location.hash = `#/proj/${pid}/dc`; }
+    catch (e){ b.disabled = false; b.textContent = 'Pasar al proyecto'; $('#dcm-e').textContent = errText(e); }
+  };
+}
+
+/* Proyecto → pestaña 🗄️ Data center */
+async function dcProjView(box, p, ctx){
+  dcInit();
+  const siteIds = new Set((ctx.ps || []).map(x => x.site_id));
+  const key = `${CUR_UID}:dclist`;
+  let all = null, fromCache = false;
+  if (online()){
+    try { const { data, error } = await sb.from('dc_objects').select(DC_COLS).eq('kind', 'dc').eq('deleted', false).order('updated_at', { ascending: false }).limit(500); if (error) throw error; all = data || []; DCDB.put('meta', all, key).catch(() => {}); }
+    catch (e){ if (!isNetErr(e)) throw e; }
+  }
+  if (!all){ all = (await DCDB.get('meta', key).catch(() => null)) || []; fromCache = true; }
+  all = all.filter(x => x.org_id === undefined || x.org_id === me.org_id);
+  const list = all.filter(d => d.data?.site_ref && siteIds.has(d.data.site_ref));
+  const others = all.filter(d => !list.includes(d));
+  const sums = await dcSums(list);
+  const manage = dcCanW() && !dcContr() && typeof isManager === 'function' && isManager();
+  box.innerHTML = `${dcTopBar()}<div class="card"><div class="row between" style="gap:10px;flex-wrap:wrap"><div><h2 style="margin:0">🗄️ Data center del proyecto</h2>
+      <div class="muted sm">Plano, racks, equipos, cableado, energía, carriers e IP/VLAN de los data centers de este proyecto. Funciona sin señal.</div></div>
+      ${manage ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" id="pdc-new" style="margin:0">+ Data center</button>${others.length ? '<button class="btn sec" id="pdc-link" style="margin:0">🔗 Vincular uno existente</button>' : ''}</div>` : ''}</div>
+      ${fromCache ? '<p class="sm" style="margin:10px 0 0;color:var(--amber)">📴 Sin señal: se muestra la última lista descargada en este teléfono.</p>' : ''}</div>
+    ${list.length ? `<div class="dc-grid">${list.map(d => dcCardHTML(d, sums.get(d.id) || {})).join('')}</div>`
+      : `<div class="card dc-empty"><span class="e">🗄️</span><b>Este proyecto todavía no tiene data center</b><p>${manage ? 'Creá uno con <b>+ Data center</b>, o traé un relevamiento previo de Herramientas con <b>🔗 Vincular uno existente</b>.' : 'Cuando se vincule uno, aparece acá.'}</p></div>`}`;
+  dcBindTop(box);
+  box.querySelectorAll('[data-dc]').forEach(c => c.onclick = () => { try { sessionStorage.setItem('ia_dc_from', JSON.stringify({ dc: c.dataset.dc, p: p.id })); } catch {} dcGo(c.dataset.dc); });
+  box.querySelector('#pdc-new')?.addEventListener('click', () => dcEditDC(null, { project: p }));
+  box.querySelector('#pdc-link')?.addEventListener('click', () => {
+    if (!needOnline()) return;
+    const m = modal(`<h2>🔗 Vincular un data center existente</h2>
+      <p class="muted sm">Elegí un relevamiento de Herramientas → Relevamiento DC. No se copia: queda en este proyecto con todo lo cargado y su historial.</p>
+      <select id="pdl-s">${others.map(d => `<option value="${esc(d.id)}">${esc(d.data?.name || 'Data center')}${d.data?.client ? ' · ' + esc(d.data.client) : ''}</option>`).join('')}</select>
+      <div class="err" id="pdl-e"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sec" id="pdl-x">Cancelar</button><button class="btn" id="pdl-ok">Vincular</button></div>`);
+    $('#pdl-x').onclick = m.close;
+    $('#pdl-ok').onclick = async () => {
+      const d = others.find(x => x.id === $('#pdl-s').value); if (!d) return;
+      const b = $('#pdl-ok'); b.disabled = true; b.textContent = 'Vinculando…';
+      try { await dcLinkToProject(d, p.id); m.close(); toast('Data center vinculado al proyecto.'); if (typeof refreshProject === 'function') refreshProject(); else route(); }
+      catch (e){ b.disabled = false; b.textContent = 'Vincular'; $('#pdl-e').textContent = errText(e); }
+    };
+  });
+}
+/* "Volver" desde un data center: al proyecto si se abrió desde ahí */
+function dcBackFromSite(){
+  try { const f = JSON.parse(sessionStorage.getItem('ia_dc_from') || 'null'); if (f && f.dc === DCS.site && DC_UUID.test(f.p || '')) return dcBack('Proyecto', `#/proj/${f.p}/dc`); } catch {}
+  return dcBack('Data centers', '#/tools/dc');
 }
 
 /* =====================================================================
@@ -837,7 +985,7 @@ function dcViewSite(v){
     const counts = { racks: I.racks.length, cables: I.cables.length, carriers: I.circuits.length, red: I.prefixes.length + I.vlans.length, pend: pend.length };
     const tabs = DC_TABS.filter(([k]) => k !== 'red' || dcNet());
     v.innerHTML = `
-      ${dcTopBar(dcBack('Data centers', '#/tools/dc'))}
+      ${dcTopBar(dcBackFromSite())}
       <div class="card"><div class="dc-head"><div class="dc-ico">🏢</div><div class="grow" style="min-width:200px"><h1>${esc(dc.data.name)}</h1>
         <div class="muted sm">${esc([dc.data.client, dc.data.address].filter(Boolean).join(' · ') || 'Sin datos de cliente')}</div></div>
         <div class="row" style="gap:6px"><button class="btn sec small" id="dc-search">🔍 Buscar</button><button class="btn sec small" id="dc-scan">📷 QR</button><button class="btn sec small" id="dc-more">⋯ Más</button></div></div>

@@ -473,7 +473,7 @@ let PTAB = 'res';
 async function pjfHook(fn, ...a){ try { await needLib('pjf'); return typeof window[fn] === 'function' ? await window[fn](...a) : null; } catch { return null; } }
 /* Pestañas del proyecto: todo lo del proyecto en un solo lugar. Cada proyecto elige cuáles usa (Editar proyecto). */
 const PJ_SECS = [['res', 'Resumen'], ['tk', '🎫 Tickets'], ['ta', '📋 Tareas'], ['in', '🔍 Inspecciones'], ['pl', '📄 Planillas'], ['sit', '📍 Sitios y mapa'],
-  ['inv', '📦 Inventario'], ['stk', '🧰 Stock y materiales'], ['ba', '🗺 Bases y cuadrillas'], ['gan', '📅 Gantt'], ['es', '📊 Estadísticas'], ['sla', '📑 Contrato y SLA'], ['cal', '📆 Calendario'], ['fil', '📁 Archivos']];
+  ['inv', '📦 Inventario'], ['stk', '🧰 Stock y materiales'], ['ba', '🗺 Bases y cuadrillas'], ['gan', '📅 Gantt'], ['es', '📊 Estadísticas'], ['sla', '📑 Contrato y SLA'], ['cal', '📆 Calendario'], ['fil', '📁 Archivos'], ['dc', '🗄️ Data center']];
 async function viewProject(v, id, sec){
   const [projects, psAll, sites, contrs, tasks] = await Promise.all([loadProjects(), loadPS(), loadSitesMap(), loadContractors().catch(() => []), loadAllTasks().catch(() => [])]);
   const p = projects.find(x => x.id === id);
@@ -486,7 +486,7 @@ async function viewProject(v, id, sec){
   const manage = isManager() && canWrite();
   const sm = projSummary(p, ctx.ps);
   const mods = Array.isArray(p.modules) && p.modules.length ? new Set(['res', ...p.modules]) : null;
-  const secs = PJ_SECS.filter(([k]) => !mods || mods.has(k) || k === 'stk' || k === 'cal' || k === 'fil').filter(([k]) => !(isContractor() && ['es', 'pl', 'sla', 'ba', 'stk', 'cal'].includes(k)) && (k !== 'stk' || can('stock')));
+  const secs = PJ_SECS.filter(([k]) => !mods || mods.has(k) || k === 'stk' || k === 'cal' || k === 'fil').filter(([k]) => !(isContractor() && ['es', 'pl', 'sla', 'ba', 'stk', 'cal'].includes(k)) && (k !== 'stk' || can('stock')) && (k !== 'dc' || can('dc')));
   const cur = secs.some(([k]) => k === sec) ? sec : 'res';
   const openT = tasks.filter(t => taskOpen(t) && t.project_id === p.id).length;
   const badge = { sit: sm.n || '', inv: equip.length ? equip.length + (equip.some(e => eqFailLate(e) || eqRmaLate(e)) ? ' ⚠' : '') : '', ta: openT || '' };
@@ -531,6 +531,7 @@ async function viewProject(v, id, sec){
     else if (cur === 'cal'){ await hhProjCal(body, p, tasks); pjfHook('pjfCalCard', body, p); }
     else if (cur === 'fil'){ await needLib('pjf'); await pjfView(body, p); }
     else if (cur === 'stk'){ await needLib('stock'); await viewStock(body, 'p', p.id); }
+    else if (cur === 'dc'){ await needLib('dc'); await dcProjView(body, p, ctx); }
   } catch (e){ body.innerHTML = `<div class="card"><b>${/OFFLINE|NEEDS_ONLINE/.test(e.message) || isNetErr(e) ? 'Sin conexión' : 'No se pudo abrir'}</b><p class="muted">${esc(errText(e))}</p></div>`; }
 }
 
