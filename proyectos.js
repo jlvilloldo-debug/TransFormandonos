@@ -525,7 +525,7 @@ async function viewProject(v, id, sec){
     else if (cur === 'tk') await (isManager() ? viewMesa(body, p.id) : viewTickets(body));
     else if (cur === 'ta') await viewTasks(body);
     else if (cur === 'in') await viewInspections(body);
-    else if (cur === 'es') await viewStats(body);
+    else if (cur === 'es'){ await viewStats(body); if (typeof gdStatsInto === 'function' && isManager() && online()){ const gb = document.createElement('div'); const c1 = body.querySelector('.card'); if (c1) c1.after(gb); else body.prepend(gb); gdStatsInto(gb, { project: p.id }).catch(() => gb.remove()); } }
     else if (cur === 'ba'){ await needLib('bases'); await viewBases(body, p.id); }
     else if (cur === 'pl') await projPlanillas(body, ctx);
     else if (cur === 'cal'){ await hhProjCal(body, p, tasks); pjfHook('pjfCalCard', body, p); }

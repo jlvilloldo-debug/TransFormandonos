@@ -145,14 +145,18 @@ async function viewMesa(v, id){
   const f = TK.filter;
   const vis = list.filter(t => !f || t.project_id === f);
   const by = st => vis.filter(t => t.status === st);
-  const cnt = { nuevo: by('nuevo').length, corre: vis.filter(t => ['corre'].includes(tkMood(t))).length, vencido: vis.filter(t => tkMood(t) === 'vencido').length };
+  const cnt = { nuevo: by('nuevo').length, corre: vis.filter(t => ['corre'].includes(tkMood(t))).length, vencido: vis.filter(t => tkMood(t) === 'vencido').length,
+    gd: 0 };
+  if (typeof gdCfgLoad === 'function') await gdCfgLoad(vis.map(t => t.project_id));
+  if (typeof gdState === 'function') cnt.gd = vis.filter(t => 'ack_at' in t && !['cerrado', 'cancelado'].includes(t.status) && gdState(t, GD.cfg.get(t.project_id)).c === 'r').length;
   const card = t => { const pr = TK_PRIO[t.priority] || TK_PRIO.normal, m = tkMood(t);
-    return `<button class="tk-card" data-tk="${esc(t.id)}" style="border-left-color:${TK_MOOD[m][1]}">${tkFigure(t, 40)}<div class="t">
+    const gb = typeof gdBorder === 'function' ? gdBorder(t) : null;
+    return `<button class="tk-card" data-tk="${esc(t.id)}" style="border-left-color:${gb || TK_MOOD[m][1]}">${tkFigure(t, 40)}<div class="t">
       <div class="s">#${esc(t.ext_no)} · ${esc(tkPName(t.project_id))}${t.from_mail ? ' · 📨' : ''}${t.sol_note_at && t.status !== 'cerrado' ? ' · <b style="color:#15803D">✔ solución en el NOC</b>' : ''}</div><b>${esc(t.site_name)}${t.site2_name ? ' – ' + esc(t.site2_name) : ''}</b>
       <div class="s">${esc([t.category, tkProblem(t.problem, t.category)].filter(Boolean).join(' · '))}</div>
       ${t.staff_ids?.length || t.contractor_id ? `<div class="s" style="color:var(--navy)">${esc(tkWho(t))}</div>` : ''}
       <span class="p" style="background:${pr[2]};color:${pr[1]}">${pr[0]}</span>
-      <div class="l" style="color:${TK_MOOD[m][1]}" data-left="${esc(t.id)}">${esc(tkLeftTxt(t))}</div></div></button>`; };
+      <div class="l" style="color:${TK_MOOD[m][1]}" data-left="${esc(t.id)}">${esc(tkLeftTxt(t))}</div>${typeof gdCardStrip === 'function' ? gdCardStrip(t) : ''}</div></button>`; };
   const col = (st, title) => `<div class="tk-col"><b>${title} · ${by(st).length}</b>${by(st).map(card).join('') || '<span class="sm muted" style="padding:4px">—</span>'}</div>`;
   v.innerHTML = `
     <div class="row between" style="margin-bottom:10px;gap:10px">
@@ -160,6 +164,7 @@ async function viewMesa(v, id){
       <div class="row" style="gap:6px">
         <select id="tk-f" style="width:auto${inPj ? ';display:none' : ''}"><option value="">Todos los proyectos</option>${TK.projects.map(p => `<option value="${esc(p.id)}" ${p.id === f ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
         <button class="btn ${mine ? 'sec' : ''}" id="tk-shift">${mine ? 'Dejar el turno' : 'Tomar el turno'}</button>
+        ${typeof gdStatsModal === 'function' && list.length && 'ack_at' in list[0] ? '<button class="btn sec" id="tk-gds" title="Estadísticas de guardia">📊 Guardia</button>' : ''}
         <button class="btn sec" id="tk-cfg" title="Ticketeras">⚙ Ticketeras</button></div></div>
     <div id="tk-inbox"></div>
     ${!TK.projects.length ? `<div class="banner warn" style="margin:0 0 12px"><span class="dot"></span><div><b>Primero armá un proyecto de mantenimiento</b><div class="sm">En Proyectos → nuevo proyecto de tipo Mantenimiento, con su ticketera, su planilla de correctivo y la tabla del pliego.</div><a class="btn small" href="#/proj" style="margin-top:6px">Ir a Proyectos</a></div></div>` : ''}
@@ -171,6 +176,7 @@ async function viewMesa(v, id){
       <button class="tk-cnt" data-jump="nuevo"><span>Nuevos</span><b>${cnt.nuevo}</b></button>
       <button class="tk-cnt" style="background:#FFF7ED;border-color:#FDBA74" data-jump="corre"><span style="color:#9A3412">Por vencer</span><b style="color:#C2410C">${cnt.corre}</b></button>
       <button class="tk-cnt" style="background:#FEF2F2;border-color:#FCA5A5" data-jump="vencido"><span style="color:#991B1B">Fuera de SLA</span><b style="color:#B91C1C">${cnt.vencido}</b></button>
+      ${cnt.gd ? `<button class="tk-cnt" style="background:#DC2626;border-color:#DC2626;color:#fff" data-jump="gd"><span>🚨 Guardia sin respuesta</span><b>${cnt.gd}</b></button>` : ''}
     </div>
     <div class="tk-board">${col('nuevo', 'Nuevos')}${col('asignado', 'Asignados')}${col('en_curso', 'En curso')}${col('informe', 'Informe listo')}${col('cerrado', 'Cargados en el cliente (hoy)')}</div>
     <div class="tk-side"><div class="card" style="margin:0"><h2 style="margin:0 0 8px">Gente hoy</h2><div id="tk-people" class="sm muted">Cargando…</div></div>
@@ -178,8 +184,9 @@ async function viewMesa(v, id){
   $('#tk-f').onchange = e => { TK.filter = e.target.value; viewMesa(v); };
   $('#tk-shift').onclick = () => mine ? tkShiftEnd(() => viewMesa(v)) : tkShiftModal(() => viewMesa(v));
   $('#tk-cfg').onclick = () => tkTicketerasModal(() => viewMesa(v));
+  $('#tk-gds')?.addEventListener('click', () => gdStatsModal());
   v.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => tkDetailModal(b.dataset.tk, () => viewMesa(v)));
-  v.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const k = b.dataset.jump; const t = vis.find(x => k === 'nuevo' ? x.status === 'nuevo' : tkMood(x) === k); if (t) v.querySelector(`[data-tk="${t.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  v.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => { const k = b.dataset.jump; const t = vis.find(x => k === 'nuevo' ? x.status === 'nuevo' : k === 'gd' ? 'ack_at' in x && !['cerrado', 'cancelado'].includes(x.status) && gdState(x, GD.cfg.get(x.project_id)).c === 'r' : tkMood(x) === k); if (t) v.querySelector(`[data-tk="${t.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   tkBindPaste(v, () => viewMesa(v));
   tkInboxBanner($('#tk-inbox'), () => viewMesa(v)).catch(() => {});
   clearInterval(TK.timer);
@@ -187,6 +194,7 @@ async function viewMesa(v, id){
     v.querySelectorAll('[data-left]').forEach(el => { const t = list.find(x => x.id === el.dataset.left); if (t) el.textContent = tkLeftTxt(t); }); }, 60000);
   tkPeople($('#tk-people'), inPj ? vis : list, pjTeam).catch(() => { $('#tk-people').textContent = 'Sin datos de la gente.'; });
   tkMap((inPj ? vis : list).filter(t => t.status !== 'cerrado'), pjTeam).catch(() => {});
+  if (typeof gdMesa === 'function') gdMesa(v, vis).catch(() => {});
 }
 
 /* equipo del proyecto: personal asignado (Equipo del proyecto), integrantes y contratistas de sus sitios. null = sin filtro */
@@ -585,6 +593,13 @@ async function tkReachModal(t, autoWa, justAssigned){
     ${!waOnly && list.some(r => !r.has_user) ? '<p class="sm muted">Para que le lleguen los avisos al teléfono, vinculalo a su usuario en Mi empresa → columna Horas (o Validación de horas → Recursos) y que toque "Activar avisos" en su teléfono.</p>' : ''}
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sec" id="rc-x">Listo</button></div>`);
   $('#rc-x').onclick = m.close;
+  const gdOk = typeof gdSend === 'function' && 'ack_at' in t;
+  if (gdOk){        // aviso con confirmación: arma el enlace "Lo vi" y deja registrado el aviso
+    const go = i => { const r = list[i]; m.close(); gdSend(t, 0, { staff_id: null, name: r.kind === 'contratista' ? r.name : r.name, phone: r.phone }, t.notified_at ? 'reaviso' : 'aviso', '', null); };
+    m.el.querySelectorAll('[data-wa]').forEach(b => { b.textContent = '📲 Avisar con "Lo vi"'; b.onclick = () => go(Number(b.dataset.wa)); });
+    if (autoWa){ const i = list.findIndex(r => waPhone(r.phone)); if (i >= 0) go(i); }
+    return;
+  }
   const send = i => { const r = list[i]; window.open(`https://wa.me/${waPhone(r.phone)}?text=${encodeURIComponent(tkWaText(t, r.kind === 'contratista' ? '' : r.name))}`, '_blank', 'noopener'); };
   m.el.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => { send(Number(b.dataset.wa)); b.textContent = 'Enviado ✓'; b.classList.add('sec'); });
   if (autoWa){ const i = list.findIndex(r => waPhone(r.phone)); if (i >= 0){ send(i); const b = m.el.querySelector(`[data-wa="${i}"]`); if (b){ b.textContent = 'Enviado ✓'; b.classList.add('sec'); } } }
@@ -609,6 +624,7 @@ async function tkDetailModal(id, after){
     <p>${esc([t.category, tkProblem(t.problem, t.category)].filter(Boolean).join(' · '))}</p>${t.description ? `<p class="sm muted" style="white-space:pre-wrap">${esc(t.description.slice(0, 1500))}</p>` : ''}
     ${t.capture_path ? '<p class="sm"><a href="#" id="dt-cap">Ver la captura original</a></p>' : ''}
     ${t.sol_note_at || t.ext_closed_at ? `<p class="sm">${t.sol_note_at ? `<b style="color:#15803D">Nota de solución en el NOC: ${esc(fmtDT(t.sol_note_at))}</b>${t.reported_at ? ' · nuestro tiempo ' + tkH((new Date(t.sol_note_at) - new Date(t.reported_at)) / 3600000) : ''}` : ''}${t.ext_closed_at ? ` · el cliente lo cerró ${esc(fmtDT(t.ext_closed_at))} (no cuenta)` : ''}</p>` : ''}
+    <div id="dt-gd"></div>
     <div id="dt-cov"></div>
     <div id="dt-notes"></div>
     <details class="sm"><summary style="cursor:pointer">Historial (${(t.history || []).length})</summary>${(t.history || []).map(h => `<div style="padding:3px 0;border-bottom:1px solid var(--line)">${esc(fmtDT(h.at))} · ${esc(h.by || '')}: ${esc(h.ev === 'gracia' ? `gracia +${h.h} h (${h.motivo})` : TK_ST[h.ev] || h.ev)}</div>`).join('')}</details>
@@ -624,6 +640,7 @@ async function tkDetailModal(id, after){
   $('#dt-x').onclick = m.close;
   tkNotesInto($('#dt-notes'), t).catch(() => {});
   tkCovInto($('#dt-cov'), t).catch(() => {});
+  if (typeof gdDetailInto === 'function') gdDetailInto($('#dt-gd'), t, after, m.close).catch(() => {});
   $('#dt-nt')?.addEventListener('click', () => { m.close(); tkNoteModal(t, after); });
   $('#dt-as')?.addEventListener('click', () => { m.close(); tkAssignModal(t.id, after); });
   $('#dt-ed')?.addEventListener('click', () => { m.close(); tkEditModal(t, after); });
@@ -710,8 +727,10 @@ async function tkCloseModal(t, after){
    ===================================================================== */
 async function tkMine(){
   if (!online()) return (await IDB.get('kv', CUR_UID + ':tk-mine').catch(() => null)) || [];
-  const { data } = await sb.from('tickets').select('id,ext_no,project_id,site_id,site_name,site2_name,category,problem,priority,ttr_h,pause_h,due_at,reported_at,status,normalized_at,task_id,inspection_id,staff_ids,contractor_id,arrived_at')
-    .in('status', ['asignado', 'en_curso', 'informe']).order('due_at', { ascending: true, nullsFirst: false }).limit(50);
+  const cols = 'id,ext_no,project_id,site_id,site_name,site2_name,category,problem,priority,ttr_h,pause_h,due_at,reported_at,status,normalized_at,task_id,inspection_id,staff_ids,contractor_id,arrived_at';
+  const q = c => sb.from('tickets').select(c).in('status', ['asignado', 'en_curso', 'informe']).order('due_at', { ascending: true, nullsFirst: false }).limit(50);
+  let { data, error } = await q(cols + ',node_type,afect,ack_at,ack_ch,travel_at,eta_at,work_at,cant_at,cant_reason,arrive_dist_m,notified_at');
+  if (error) ({ data } = await q(cols));       // base sin el SQL 52: sigue como antes
   IDB.put('kv', data || [], CUR_UID + ':tk-mine').catch(() => {});
   return data || [];
 }
@@ -739,17 +758,18 @@ async function tkHomeCard(box){
       <div class="big">${esc(t.site_name)}${t.site2_name ? ' – ' + esc(t.site2_name) : ''}</div>
       <div>${esc([t.category, tkProblem(t.problem, t.category)].filter(Boolean).join(' · '))}</div>
       <div class="row between"><span class="sm">#${esc(t.ext_no)}</span><b style="font-size:18px">${esc(tkLeftTxt(t))}</b></div>
-      <a class="go" href="#/tickets/${esc(t.id)}" style="color:${bg}">Abrir el ticket</a>
+      ${typeof gdNext === 'function' && 'ack_at' in t && gdNext(t) ? `<div style="font-weight:700">Próximo paso: ${esc(GD_STEPS.find(x => x[0] === gdNext(t)).slice(1).join(' '))}</div>` : ''}
+      <a class="go" href="#/tickets/${esc(t.id)}" style="color:${bg}">${typeof gdNext === 'function' && 'ack_at' in t && gdNext(t) === 'visto' ? '👀 Abrir y confirmar' : 'Abrir el ticket'}</a>
       ${list.length > 1 ? `<a href="#/tickets" style="color:#fff;text-align:center;font-size:14px">Ver los ${list.length}</a>` : ''}</div>`;
 }
 async function viewTickets(v, id){
-  tkCss();
+  tkCss(); if (typeof gdCss === 'function') gdCss();
   if (id) return viewTicket(v, id);
   if (isManager()){ location.hash = '#/mesa'; return; }
   let list = []; try { list = await tkMine(); } catch (e){ v.innerHTML = `<div class="card">${esc(errText(e))}</div>`; return; }
   v.innerHTML = `<h1>Mis tickets</h1>${list.map(t => `<a class="tk-card" href="#/tickets/${esc(t.id)}" style="border-left-color:${TK_MOOD[tkMood(t)][1]};margin-bottom:10px;text-decoration:none">${tkFigure(t, 44)}<div class="t">
       <div class="s">#${esc(t.ext_no)}</div><b>${esc(t.site_name)}</b><div class="s">${esc([t.category, tkProblem(t.problem, t.category)].filter(Boolean).join(' · '))}</div>
-      <div class="l" style="color:${TK_MOOD[tkMood(t)][1]}">${esc(t.status === 'informe' ? 'Informe enviado a la oficina' : tkLeftTxt(t))}</div></div></a>`).join('') || '<div class="card muted">No tenés tickets asignados.</div>'}`;
+      <div class="l" style="color:${TK_MOOD[tkMood(t)][1]}">${esc(t.status === 'informe' ? 'Informe enviado a la oficina' : tkLeftTxt(t))}</div>${typeof gdStepsMini === 'function' && 'ack_at' in t ? gdStepsMini(t) : ''}</div></a>`).join('') || '<div class="card muted">No tenés tickets asignados.</div>'}`;
 }
 async function tkFindInsp(t){
   const loc = (await localAll()).filter(r => r.ticket_id === t.id).sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))[0];
@@ -763,6 +783,8 @@ async function viewTicket(v, id){
   else t = ((await IDB.get('kv', CUR_UID + ':tk-mine').catch(() => null)) || []).find(x => x.id === id);
   if (!t){ v.innerHTML = '<div class="card">No encontramos el ticket (o no está asignado a vos).</div>'; return; }
   if (isManager() && online()){ await tkLoadBase(); }
+  const gdOn = typeof gdTechHtml === 'function' && 'ack_at' in t;
+  if (gdOn){ if (online()) await gdFlush().catch(() => {}); t = gdApplyQ(t, await gdQ()); }
   const ins = await tkFindInsp(t);
   const task = t.task_id && online() ? (await sb.from('tasks').select('id,description,template_id').eq('id', t.task_id).maybeSingle()).data : null;
   let coord = null; try { if (!SITE_COORDS.size) rememberCoords(await loadSitesMap()); coord = t.site_id && SITE_COORDS.get(t.site_id); } catch {}
@@ -777,12 +799,13 @@ async function viewTicket(v, id){
     ${closed ? `<div class="card" style="margin:0;text-align:center"><div style="display:flex;justify-content:center">${tkFigure(t, 80)}</div><h2 style="margin:6px 0">¡Listo!</h2><p class="muted">${t.status === 'cerrado' ? 'La oficina ya lo cargó en el cliente.' : 'Le pasamos el informe a la oficina para que lo cargue en el cliente.'}</p>${ins ? `<a href="#/informe/${esc(ins.id)}">Ver mi informe</a>` : ''}</div>` : `
     <div id="t-notes"></div>
     <div id="t-lessons"></div>
-    <div class="sm muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:0 4px">Tres pasos</div>
+    ${gdOn ? gdTechHtml(t, s2, ins) : `<div class="sm muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:0 4px">Tres pasos</div>
     <button class="tk-step ${s1 ? 'done' : 'now'}" id="st1"><span class="n">${s1 ? '✓' : '1'}</span><div><b>Llegué al sitio</b><div class="sm muted">${s1 ? 'Registrado ' + esc(fmtTime(t.arrived_at)) : 'Toca al llegar: guarda la hora y tu ubicación'}</div></div></button>
     <button class="tk-step ${s2 ? 'done' : s1 ? 'now' : ''}" id="st2"><span class="n">${s2 ? '✓' : '2'}</span><div><b>${ins ? (s2 ? 'Planilla completa' : 'Seguir con la planilla') : 'Completar la planilla'}</b><div class="sm muted">Correctivo del proyecto, con los datos del ticket ya cargados. Las fotos van en la planilla.</div></div></button>
     <button class="tk-big" id="st3" ${s2 ? '' : 'disabled'}>Realizado y normalizado</button>
-    <div class="sm muted" style="text-align:center">${s2 ? 'Para el reloj del SLA y le pasa el informe a la oficina, firmado por vos.' : 'Se habilita cuando la planilla está completa.'}</div>`}
+    <div class="sm muted" style="text-align:center">${s2 ? 'Para el reloj del SLA y le pasa el informe a la oficina, firmado por vos.' : 'Se habilita cuando la planilla está completa.'}</div>`}`}
   </div>`;
+  if (gdOn && !closed) gdTechBind(v, t, () => viewTicket(v, id));
   if (typeof taskLessons === 'function') taskLessons($('#t-lessons'), 'reparacion', t.site_id ? [t.site_id] : [], t.id).catch(() => {});
   if (online()) tkNotes(t).then(l => { const box = $('#t-notes'); if (!box || !l.length) return;
     box.innerHTML = `<details class="card" style="margin:0"><summary style="cursor:pointer;font-weight:700">💬 Notas del ticket (${l.length})</summary>${tkNotesHtml(l.slice(-8), t)}</details>`; }).catch(() => {});
@@ -939,6 +962,7 @@ async function tkProjSla(box, p){
   box.querySelectorAll('[data-rd]').forEach(b => b.onclick = async () => { if (!confirm('¿Borrar esta fila del SLA?')) return; const { error } = await sb.from('sla_rules').delete().eq('id', b.dataset.rd); if (error) return toast(errText(error)); TK.rules.delete(p.id); reload(); });
   $('#ps-read')?.addEventListener('click', () => tkPliegoModal(p, rules, reload));
   $('#ps-pl')?.addEventListener('click', async e => { e.preventDefault(); const { data } = await sb.storage.from('fotos').createSignedUrl(p.pliego_path, 600); if (data?.signedUrl) window.open(data.signedUrl, '_blank', 'noopener'); });
+  if (typeof gdCfgInto === 'function' && isManager()){ const gb = document.createElement('div'); box.appendChild(gb); gdCfgInto(gb, p, manage).catch(() => { gb.remove(); }); }
 }
 function tkRuleModal(p, r, after){
   const m = modal(`<h2>${r.id ? 'Editar' : 'Nueva'} fila del SLA</h2>
