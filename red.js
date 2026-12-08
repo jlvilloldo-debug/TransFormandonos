@@ -1,5 +1,5 @@
 /* =========================================================
-   🌐 RED DE FIBRA (Herramientas → Red, y dentro de cada proyecto) · v5.37 (con redmas.js: potencia, OLT/ODF, seguimiento de pelos, herramientas de campo)
+   🌐 RED DE FIBRA (Herramientas → Red, y dentro de cada proyecto) · v5.38 (con redmas.js: potencia, OLT/ODF, seguimiento de pelos, herramientas de campo)
    Cada red pertenece a un proyecto. Dos tipos:
      troncal: nodos (tipo 1 a 4), cables de N pelos en buffers, botellas de empalme
      ftth:    OLT → botellas → cajas con splitters → AP (el árbol sale del código del AP)
@@ -156,7 +156,7 @@ function rdFit(){ const pts = [...RD.els.filter(e => e.lat != null).map(e => [e.
 async function rdReload(){ const id = RD.net.id; for (const k of ['n', 'e', 'c', 'h']) await IDB.del('kv', CUR_UID + ':net-' + k + '-' + id).catch(() => {}); const d = await rdFetch(id); Object.assign(RD, d); if (RD.sel && !rdEl(RD.sel) && !rdCb(RD.sel)) RD.sel = null; rdBar(); rdDraw(); rdSide(); }
 function rdBar(){
   const T = RD.net.kind === 'troncal', ed = rdEdit();
-  const tl = [['sel', 'Seleccionar']].concat(!ed ? [] : [['move', 'Mover'], ...(T ? [['add:nodo', '＋ Nodo'], ['add:botella', '＋ Botella']] : [['add:olt', '＋ OLT'], ['add:botella', '＋ Botella'], ['add:caja', '＋ Caja'], ['add:ap', '＋ AP / cliente']]), ['cable', '＋ Cable'], ['add:reserva', '＋ Reserva'], ['add:poste', '＋ Poste'], ...(T ? [['add:cam', '＋ Cámara']] : []), ['add:prob', '⚠ Problema'], ['del', 'Borrar']]);
+  const tl = [['sel', 'Seleccionar']].concat(!ed ? [] : [['move', 'Mover'], ...(T ? [['add:nodo', '＋ Nodo'], ['add:botella', '＋ Botella'], ['add:ap', '＋ AP']] : [['add:olt', '＋ OLT'], ['add:botella', '＋ Botella'], ['add:caja', '＋ Caja'], ['add:ap', '＋ AP / cliente']]), ['cable', '＋ Cable'], ['add:reserva', '＋ Reserva'], ['add:poste', '＋ Poste'], ...(T ? [['add:cam', '＋ Cámara']] : []), ['add:prob', '⚠ Problema'], ['del', 'Borrar']]);
   $('#rd-tools').innerHTML = tl.map(([k, t]) => `<button data-rt="${k}" class="${RD.tool === k ? 'on' : ''}">${t}</button>`).join('');
   $('#rd-tools').querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { RD.tool = b.dataset.rt; RD.draw = RD.tool === 'cable' ? [] : null; rdBar(); rdDraw(); });
   const hints = { 'add:poste': 'Tocá donde está el poste', 'add:cam': 'Tocá donde está la cámara', 'add:prob': 'Tocá donde está el problema', move: 'Arrastrá el elemento a su lugar', 'add:botella': T ? 'Tocá sobre el cable donde está la botella' : 'Tocá donde está la botella', 'add:nodo': 'Tocá donde está el nodo', 'add:olt': 'Tocá donde está la OLT', 'add:caja': 'Tocá donde está la caja', 'add:ap': 'Tocá donde está el AP', 'add:reserva': 'Tocá donde está la reserva', del: 'Tocá el elemento o el cable que querés borrar' };

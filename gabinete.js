@@ -26,9 +26,20 @@ const GB_CAT = {
   ma5800x7: { n: 'OLT Huawei MA5800-X7', u: 6, kind: 'eq', w: null, tech: 'GPON', ports: [...[1, 2, 3, 4, 5, 6, 7].flatMap(s => gbP(`0/${s}/`, 0, 15, 'pon')), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
   c320: { n: 'OLT ZTE C320', u: 2, kind: 'eq', w: null, tech: 'GPON', ports: [...gbP('1/1/', 1, 16, 'pon'), ...gbP('1/2/', 1, 16, 'pon'), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
   olt16: { n: 'OLT genérica 16 PON', u: 1, kind: 'eq', w: null, tech: 'GPON', ports: [...gbP('PON ', 1, 16, 'pon'), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
+  // gabinete chico de AP / mural
+  patch12: { n: 'Mini patchera 12 bocas', u: 1, kind: 'odf', hilos: 12 },
+  spl2: { n: 'Splitter PLC 1x2', u: 1, kind: 'eq', w: null, tech: 'Splitter', ports: [{ n: 'IN', ty: 'pon' }, ...gbP('OUT', 1, 2, 'pon')] },
+  spl4: { n: 'Splitter PLC 1x4', u: 1, kind: 'eq', w: null, tech: 'Splitter', ports: [{ n: 'IN', ty: 'pon' }, ...gbP('OUT', 1, 4, 'pon')] },
+  spl8: { n: 'Splitter PLC 1x8', u: 1, kind: 'eq', w: null, tech: 'Splitter', ports: [{ n: 'IN', ty: 'pon' }, ...gbP('OUT', 1, 8, 'pon')] },
+  ont: { n: 'ONT', u: 1, kind: 'eq', w: null, tech: 'GPON', ports: [{ n: 'PON', ty: 'pon' }, ...gbP('LAN', 1, 4, 'rj45')] },
+  conv: { n: 'Conversor de medios (fibra / cobre)', u: 1, kind: 'eq', w: null, tech: 'Acceso', ports: [{ n: 'SFP', ty: 'sfp' }, { n: 'RJ45', ty: 'rj45' }] },
+  sw8: { n: 'Switch 8 puertos PoE', u: 1, kind: 'eq', w: null, tech: 'Switch', ports: [...gbP('', 1, 8, 'rj45'), ...gbP('SFP', 1, 2, 'sfp')] },
+  fuente: { n: 'Fuente 220 VCA → 48 VCC / PoE', u: 1, kind: 'ene' }, upsm: { n: 'UPS / batería de respaldo', u: 1, kind: 'ene' }, tab: { n: 'Térmica y disyuntor', u: 1, kind: 'ene' },
   otro: { n: 'Otro equipo', u: 1, kind: 'eq', w: [0, 0], tech: '', ports: [] },
 };
-const GB_MODEL = { ext41: { n: 'Gabinete exterior · 41 U', H: 41 }, int42: { n: 'Gabinete interior en shelter · 42 U', H: 42 } };
+const GB_MODEL = { ext41: { n: 'Gabinete exterior · 41 U', H: 41 }, int42: { n: 'Gabinete interior en shelter · 42 U', H: 42 },
+  mural12: { n: 'Gabinete mural · 12 U', H: 12, mural: true }, mural9: { n: 'Gabinete mural · 9 U', H: 9, mural: true }, mural6: { n: 'Gabinete mural · 6 U', H: 6, mural: true },
+  ap6: { n: 'Gabinete chico de AP (estanco, en poste)', H: 6, small: true } };
 const GB_KIND = { odf: 'ODF', eq: 'Equipo', ene: 'Energía', acc: 'Accesorio' };
 const GB_FACE = { front: 'montado al frente', rear: 'montado en el contrafrente', both: 'ocupa frente y contrafrente' };
 
@@ -38,7 +49,7 @@ const gbI = (v, a, b, d) => { const x = Math.round(Number(v)); return Number.isF
 const gbId = (s, re = /^[A-Za-z0-9_-]{1,32}$/) => re.test(String(s ?? '')) ? String(s) : null;
 function gbClean(x){
   if (!x || typeof x !== 'object') return null;
-  const model = GB_MODEL[x.model] ? x.model : 'ext41', H = gbI(x.H, 10, 60, GB_MODEL[model].H);
+  const model = GB_MODEL[x.model] ? x.model : 'ext41', H = gbI(x.H, 4, 60, GB_MODEL[model].H);
   const odfs = (Array.isArray(x.odfs) ? x.odfs : []).slice(0, 16).map(o => { const id = gbId(o?.id, /^O\d{1,3}$/); if (!id) return null; const hilos = [12, 24, 48, 72, 96, 144].includes(+o.hilos) ? +o.hilos : 48;
     const ranges = (Array.isArray(o.ranges) ? o.ranges : []).slice(0, 24).map(r => { const from = gbI(r?.from, 1, hilos, 1); if (from + 11 > hilos) return null;
       return { from, to: from + 11, side: r.side === 'norte' ? 'norte' : 'sur', buf: gbI(r.buf, 0, 23, 0), acom: r.acom == null || r.acom === '' ? null : gbI(r.acom, 0, 23, 0), far: gbT(r.far, 80) }; }).filter(Boolean)
@@ -73,10 +84,11 @@ function gbOdfsFor(n){
   return { acom: true, odfs: [{ id: 'O1', name: `Distribuidor ${h} H`, hilos: h, ranges: ranges.filter(r => r.acom * 12 + 12 <= h).map(r => ({ ...r, from: r.acom * 12 + 1, to: r.acom * 12 + 12, far: '' })) }] };
 }
 function gbTemplate(n, model){
+  if (n.kind !== 'nodo' || GB_MODEL[model]?.small) return gbTemplateSmall(n, model);
   const tipo = +n.props?.tipo || 3, M = GB_MODEL[model] || GB_MODEL.ext41, { acom, odfs } = gbOdfsFor(n), rack = []; let u = 1, k = 0;
   const add = (o) => { rack.push({ id: 'r' + (++k), approx: false, det: '', ...o }); };
   const odfU = h => h >= 144 ? 6 : h >= 96 ? 4 : h >= 48 ? 2 : 1;
-  if (model === 'int42'){
+  if (model === 'int42' || M.mural){
     odfs.forEach(o => { add({ u, h: odfU(o.hilos), n: o.name, kind: 'odf', odf: o.id, face: 'both' }); u += odfU(o.hilos); add({ u, h: 1, n: 'Guía de cables', kind: 'acc', face: 'front' }); u++; });
   } else {
     if (tipo <= 3) add({ u: 1, h: 1, n: 'DPDU distribución −48 V', kind: 'ene', face: 'rear', cat: 'dpdu' });
@@ -90,13 +102,29 @@ function gbTemplate(n, model){
     add({ u: e0 - 1, h: 1, n: 'NetEngine 8000 F1A', kind: 'eq', cat: 'f1a', face: 'rear', approx: true });
     add({ u: e0 + 5, h: 1, n: 'Switch S6730 #1', kind: 'eq', cat: 's6730', face: 'rear', approx: true }); add({ u: e0 + 6, h: 1, n: 'Switch S6730 #2', kind: 'eq', cat: 's6730', face: 'rear', approx: true }); }
   if (tipo === 4) add({ u: Math.max(u, M.H - 11), h: 1, n: 'NetEngine 8000 M1D', kind: 'eq', cat: 'm1d', face: 'front', approx: true });
-  if (model !== 'int42'){ add({ u: M.H - 9, h: 3, n: 'Protección y control de baterías', kind: 'ene', face: 'both' }); add({ u: M.H - 6, h: 1, n: 'Bandeja techo baterías', kind: 'acc', face: 'both' }); add({ u: M.H - 5, h: 6, n: 'Baterías', kind: 'ene', face: 'both' }); }
+  if (model !== 'int42' && !M.mural){ add({ u: M.H - 9, h: 3, n: 'Protección y control de baterías', kind: 'ene', face: 'both' }); add({ u: M.H - 6, h: 1, n: 'Bandeja techo baterías', kind: 'acc', face: 'both' }); add({ u: M.H - 5, h: 6, n: 'Baterías', kind: 'ene', face: 'both' }); }
   // si algo de la plantilla se pisa (muchos ODF), lo que choca se descarta
   const ok = [], occ = { front: new Set(), rear: new Set() };
   for (const r of rack){ const fs = r.face === 'both' ? ['front', 'rear'] : [r.face], us = [...Array(r.h).keys()].map(i => r.u + i);
     if (r.u < 1 || r.u + r.h - 1 > M.H || fs.some(f => us.some(x => occ[f].has(x)))) continue; fs.forEach(f => us.forEach(x => occ[f].add(x))); ok.push(r); }
   return gbClean({ model, H: M.H, sides: gbNeighbors(n), acom, odfs, rack: ok, eq: [], cords: [],
-    ene: model === 'int42' ? { rect: 'Del shelter', bat: 'Del shelter', grupo: '' } : { rect: 'E4860 · controladora E4860JKN · 2 módulos E8420 · flote 54 VDC', bat: 'SHOTO 6-GFM-40 · 120 Ah', grupo: '' } });
+    ene: M.mural ? { rect: '', bat: '', grupo: '' } : model === 'int42' ? { rect: 'Del shelter', bat: 'Del shelter', grupo: '' } : { rect: 'E4860 · controladora E4860JKN · 2 módulos E8420 · flote 54 VDC', bat: 'SHOTO 6-GFM-40 · 120 Ah', grupo: '' } });
+}
+
+// gabinete chico de un AP (o de una caja de derivación): alimentación, splitter si corresponde y mini patchera
+function gbTemplateSmall(n, model){
+  const M = GB_MODEL[model] || GB_MODEL.ap6, v = id => document.getElementById(id), spl = ({ 2: 'spl2', 4: 'spl4', 8: 'spl8' })[v('gb-spl')?.value] || null, eqk = ['ont', 'conv', 'sw8'].includes(v('gb-eqk')?.value) ? v('gb-eqk').value : null, ups = !!v('gb-ups')?.checked;
+  const rack = [], eq = []; let u = 1, k = 0; const add = o => { const r = { id: 'r' + (++k), approx: false, det: '', face: 'front', ...o }; if (r.u + r.h - 1 <= M.H) rack.push(r); return r; };
+  add({ u: u++, h: 1, n: 'Mini patchera 12 bocas', kind: 'odf', odf: 'O1', cat: 'patch12', face: 'both' });
+  add({ u: u++, h: 1, n: 'Bandeja de empalme', kind: 'acc', cat: 'bandeja' });
+  const sp = spl && add({ u: u++, h: 1, n: GB_CAT[spl].n, kind: 'eq', cat: spl });
+  const e = eqk && add({ u: u++, h: 1, n: GB_CAT[eqk].n, kind: 'eq', cat: eqk });
+  add({ u: u++, h: 1, n: GB_CAT.fuente.n, kind: 'ene', cat: 'fuente' });
+  if (ups) add({ u: u++, h: 1, n: GB_CAT.upsm.n, kind: 'ene', cat: 'upsm' });
+  if (sp) eq.push({ odf: 'O1', port: 1, eq: sp.id, ep: 'IN', fx: 'Rx', why: 'Llega de la derivación' });
+  if (e) eq.push({ odf: 'O1', port: sp ? 2 : 1, eq: e.id, ep: eqk === 'ont' ? 'PON' : eqk === 'conv' ? 'SFP' : 'SFP1', fx: 'Rx', why: sp ? 'Desde una salida del splitter' : 'Llega de la derivación' });
+  return gbClean({ model, H: M.H, sides: { sur: '', norte: '' }, acom: false, odfs: [{ id: 'O1', name: 'Mini patchera', hilos: 12, ranges: [] }], rack, eq, cords: [],
+    ene: { rect: 'Fuente 220 VCA → 48 VCC / PoE para el AP', bat: ups ? 'UPS / batería de respaldo' : 'Sin respaldo', grupo: '' } });
 }
 
 /* vecinos por los cables que llegan al nodo: el de más al sur queda como lado sur (la troncal corre de sur a norte) */
@@ -252,20 +280,33 @@ function gbRender(){
   if (!GB.g) body = gbEmpty();
   else body = `<div class="gb-tabs" role="tablist">${[['gab', 'Gabinete'], ['odf', 'Buffers y ODF'], ['ic', 'Cordones'], ['ene', 'Energía'], ['mant', 'Mantenimiento']].map(([k, l]) => `<button data-gt="${k}" class="${GB.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${gbDrift()}${GB.tab === 'gab' ? gbVGab() : GB.tab === 'odf' ? gbVOdf() : GB.tab === 'ic' ? gbVIc() : GB.tab === 'ene' ? gbVEne() : gbVMant()}`;
-  root.innerHTML = `<div class="gb-wrap"><div class="gb-head"><div><div class="muted sm">${esc(RD.net.name)} › nodo</div><h1>🗄 ${esc(n.name || n.code || 'Nodo')}</h1>
-      <div class="gb-chips">${t ? `<span class="gb-chip">${esc(t.n)}</span>` : '<span class="gb-chip plan">Sin tipo</span>'}${cut ? '<span class="gb-chip cut">✂ Corte de tramo óptico</span>' : ''}${GB.g ? `<span class="gb-chip">${esc(GB_MODEL[GB.g.model].n)}</span>` : ''}${pend ? '<span class="gb-chip plan">Cambios pendientes de confirmar</span>' : ''}</div></div>
-      <div class="gb-row">${gbCanEd() ? '<button class="btn sec small" id="gb-uni">⬆ Completar desde el unifilar</button>' : ''}${GB.g && gbCanEd() ? '<button class="btn sec small" id="gb-sides">Nombres de los lados</button>' : ''}<button class="btn sec small" id="gb-ch">Cambios</button><button class="btn small" id="gb-x">✕ Cerrar</button></div></div>${body}</div>`;
+  root.innerHTML = `<div class="gb-wrap"><div class="gb-head"><div><div class="muted sm">${esc(RD.net.name)} › ${n.kind === 'nodo' ? 'nodo' : esc(typeof rmKindTxt === 'function' ? rmKindTxt(n) : n.kind)}</div><h1>🗄 ${esc(n.name || n.code || 'Nodo')}</h1>
+      <div class="gb-chips">${n.kind !== 'nodo' ? '' : t ? `<span class="gb-chip">${esc(t.n)}</span>` : '<span class="gb-chip plan">Sin tipo</span>'}${cut ? '<span class="gb-chip cut">✂ Corte de tramo óptico</span>' : ''}${GB.g ? `<span class="gb-chip">${esc(GB_MODEL[GB.g.model].n)}</span>` : ''}${pend ? '<span class="gb-chip plan">Cambios pendientes de confirmar</span>' : ''}</div></div>
+      <div class="gb-row">${gbCanEd() && n.kind === 'nodo' ? '<button class="btn sec small" id="gb-uni">⬆ Completar desde el unifilar</button>' : ''}${GB.g && gbCanEd() && n.kind === 'nodo' ? '<button class="btn sec small" id="gb-sides">Nombres de los lados</button>' : ''}<button class="btn sec small" id="gb-ch">Cambios</button><button class="btn small" id="gb-x">✕ Cerrar</button></div></div>${body}</div>`;
   gbBind(root);
 }
 function gbEmpty(){
+  if (GB.n.kind !== 'nodo') return gbEmptySmall();
   const n = GB.n, { drop, cut } = gbDrop(n), tipo = +n.props?.tipo || 0, def = tipo === 2 ? 'int42' : 'ext41';
   return `<div class="gb-card" style="max-width:640px"><h2>Este nodo todavía no tiene el gabinete cargado</h2>
     <p class="muted sm">La plantilla arma el rack, los ODF y qué buffers bajan según el tipo del nodo ${tipo ? `(<b>${esc(RD_TIPOS[tipo]?.n || '')}</b>)` : ''} y lo que marca la Red: ${cut ? '<b>corte de tramo</b>, bajan todos los buffers a dos ODF (uno por lado)' : drop.length ? `bajan <b>${drop.map(b => 'B' + (b + 1)).join(', ')}</b> por la acometida` : 'sin buffers marcados'}. Después se ajusta lo que difiera.</p>
+    <div class="gb-alert" style="background:#E0F2FE;color:#075985;border-color:#BAE6FD">¿En este punto no hay un nodo sino una botella de empalme o el gabinete chico de un AP? Cerrá esta ventana y en el panel de la Red tocá <b>🔁 Cambiar tipo</b>. Para nodos chicos también hay gabinetes murales de 6, 9 y 12 U.</div>
     ${!tipo ? '<div class="gb-alert">Primero elegí el tipo del nodo en el panel de la Red.</div>' : gbCanEd() ? `<label>Modelo de gabinete</label><select id="gb-model">${Object.entries(GB_MODEL).map(([k, m]) => `<option value="${k}" ${k === def ? 'selected' : ''}>${esc(m.n)}</option>`).join('')}</select>
       <div class="gb-row" style="margin-top:10px"><button class="btn" id="gb-tpl">Armar desde la plantilla</button></div><p class="muted sm">Queda registrado en Cambios${rdMgr() ? '' : ' y lo confirma un supervisor'}.</p>` : `<p class="muted sm">${online() ? 'Lo arma alguien con permiso de edición.' : 'Necesitás conexión para armarlo.'}</p>`}</div>`;
 }
+function gbEmptySmall(){
+  const ed = gbCanEd(), sm = Object.entries(GB_MODEL).filter(([, m]) => m.small || m.mural).sort((a, b) => (b[1].small ? 1 : 0) - (a[1].small ? 1 : 0));
+  return `<div class="gb-card" style="max-width:640px"><h2>Este punto todavía no tiene el gabinete cargado</h2>
+    <p class="muted sm">Gabinete chico como el de cada AP: alimentación del equipo, splitter si corresponde y una mini patchera para la derivación. Después se ajusta lo que difiera (agregar, mover o quitar elementos).</p>
+    ${ed ? `<label>Modelo de gabinete</label><select id="gb-model">${sm.map(([k, m]) => `<option value="${k}">${esc(m.n)}</option>`).join('')}</select>
+      <div class="gb-row" style="gap:10px;flex-wrap:wrap"><div style="flex:1;min-width:160px"><label>Splitter</label><select id="gb-spl"><option value="">Sin splitter</option><option value="2">1x2</option><option value="4">1x4</option><option value="8">1x8</option></select></div>
+      <div style="flex:1;min-width:160px"><label>Equipo</label><select id="gb-eqk"><option value="ont">ONT</option><option value="conv">Conversor de medios</option><option value="sw8">Switch 8 puertos PoE</option><option value="">Ninguno (el AP toma la fibra)</option></select></div></div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="gb-ups" style="width:auto;margin:0"> Tiene UPS / batería de respaldo</label>
+      <div class="gb-row" style="margin-top:10px"><button class="btn" id="gb-tpl">Armar el gabinete</button></div><p class="muted sm">Queda registrado en Cambios${rdMgr() ? '' : ' y lo confirma un supervisor'}.</p>` : '<p class="muted sm">Lo arma alguien con permiso de edición.</p>'}</div>`;
+}
 /* aviso si el nodo cambió de tipo o de buffers y los ODF ya no coinciden */
 function gbDrift(){
+  if (GB.n.kind !== 'nodo') return '';
   const { drop, cut } = gbDrop(GB.n), have = new Set(GB.g.odfs.flatMap(o => o.ranges.map(r => r.buf)));
   const want = new Set(cut ? [...Array(Math.min(24, rdNbOf(GB.n))).keys()] : drop);
   if ([...want].every(b => have.has(b)) && [...have].every(b => want.has(b))) return '';

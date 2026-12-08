@@ -509,15 +509,16 @@ function rmElExtra(e){
   if (e.kind === 'caja'){ const P = rmPonOf(e), o = P?.o;
     h += `<dl class="rd-kv"><dt>Tipo</dt><dd>${ed ? `<select data-rmc="ct" data-id="${esc(e.id)}" style="width:auto;margin:0">${Object.entries(RM_CT).map(([k, v]) => `<option value="${k}" ${(e.props?.ct || 'nap') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : esc(rmKindTxt(e))}</dd>
       ${o ? `<dt>Puerto PON</dt><dd>${ed ? `<select data-rmc="pon" data-id="${esc(e.id)}" style="width:auto;margin:0"><option value="">${P.sp && P.by !== 'manual' ? 'Automático (' + esc(P.sp) + ', ' + esc(P.by) + ')' : 'Automático'}</option>${rmPonList(o).map(k => `<option value="${k}" ${e.props?.pon === k ? 'selected' : ''}>${k}${rmOltCfg(o).pon[k]?.rama ? ' · rama ' + esc(rmOltCfg(o).pon[k].rama) : ''}</option>`).join('')}</select>` : esc(P.sp || 'sin definir')}</dd>` : ''}</dl>
-      ${ed ? `<div>${rmBtn('cajain', e.id, '🔌 Entrada: botella, splitter o pelo')}</div>` : ''}${rmFichaHTML(e)}${rmPowerHTML(e)}`; }
-  if (e.kind === 'ap') h += `<dl class="rd-kv"><dt>Tipo</dt><dd>${ed ? `<select data-rmc="apt" data-id="${esc(e.id)}" style="width:auto;margin:0">${Object.entries(RM_APT).map(([k, v]) => `<option value="${k}" ${rmApT(e) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : esc(rmKindTxt(e))}</dd></dl>${rmFichaHTML(e)}${rmPowerHTML(e)}`;
+      ${ed && !T ? `<div>${rmBtn('cajain', e.id, '🔌 Entrada: botella, splitter o pelo')}</div>` : ''}${T ? '' : rmFichaHTML(e) + rmPowerHTML(e)}`; }
+  if (e.kind === 'ap') h += `<dl class="rd-kv"><dt>Tipo</dt><dd>${ed ? `<select data-rmc="apt" data-id="${esc(e.id)}" style="width:auto;margin:0">${Object.entries(RM_APT).map(([k, v]) => `<option value="${k}" ${rmApT(e) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>` : esc(rmKindTxt(e))}</dd></dl>${T ? '' : rmFichaHTML(e) + rmPowerHTML(e)}`;
   if (e.kind === 'poste') h += rmPosteHTML(e);
   if (e.kind === 'reserva') h += `<dl class="rd-kv"><dt>Reserva</dt><dd>${e.props?.m ? esc(String(e.props.m)) + ' m de cable' : 'metros sin cargar'} ${ed ? rmBtn('resm', e.id, 'Cargar metros') : ''}</dd></dl>`;
   if (e.kind === 'nodo'){ const cs = rmCablesNear(e); if (cs.length) h += `<h3>Seguir un pelo desde este nodo</h3><div class="rd-row">${cs.map(c => `<button class="btn sec small" data-rm="trace" data-c="${esc(c.id)}" data-id="${esc(e.id)}">🔦 cable ${esc(rmSideOf(e, c) || '')} · ${esc(rmST(c, e))}</button>`).join('')}</div>`; }
   if (e.kind === 'botella' && T && RD.pick != null){ const c = rdCableOf(e); if (c.id) h += `<div><button class="btn small" data-rm="trace" data-c="${esc(c.id)}" data-f="${RD.pick}">🔦 Seguir el pelo ${esc(rdFName(c, RD.pick))} de punta a punta</button></div>`; }
   if (e.props?.poste && e.kind !== 'poste'){ const p = rdEl(e.props.poste); if (p) h += `<div class="sm">📍 Montado en el poste <a href="#" data-rm="go" data-id="${esc(p.id)}">${esc(rdName(p))}</a>${RD.els.filter(x => x.id !== e.id && x.props?.poste === p.id).length ? ' (tótem: ' + RD.els.filter(x => x.id !== e.id && x.props?.poste === p.id).map(x => esc(rdName(x))).join(', ') + ')' : ''}</div>`; }
+  if (['ap', 'caja'].includes(e.kind) || (e.kind === 'otro' && rmSub(e) !== 'prob')) h += `<div>${rmBtn('gab', e.id, e.props?.gab ? '🗄 Abrir gabinete' : '🗄 Armar gabinete chico (alimentación, splitter, patchera)')}</div>`;
   const imp = ['nodo', 'botella', 'olt', 'caja'].includes(e.kind) || rmSub(e) === 'prob';
-  h += `<div class="rd-row">${imp ? rmBtn('impact', e.id, '⚡ ¿Qué afecta?') : ''}${e.lat != null ? `<a class="btn sec small" href="${rmGmaps(e)}" target="_blank" rel="noopener noreferrer">🧭 Cómo llegar</a>` : ''}${['nodo', 'botella', 'caja', 'olt', 'poste', 'reserva', 'ap'].includes(e.kind) || rmSub(e) === 'cam' ? rmBtn('qr', e.id, '🏷 Etiqueta QR') : ''}</div>`;
+  h += `<div class="rd-row">${imp ? rmBtn('impact', e.id, '⚡ ¿Qué afecta?') : ''}${e.lat != null ? `<a class="btn sec small" href="${rmGmaps(e)}" target="_blank" rel="noopener noreferrer">🧭 Cómo llegar</a>` : ''}${['nodo', 'botella', 'caja', 'olt', 'poste', 'reserva', 'ap'].includes(e.kind) || rmSub(e) === 'cam' ? rmBtn('qr', e.id, '🏷 Etiqueta QR') : ''}${ed ? rmBtn('kind', e.id, '🔁 Cambiar tipo') : ''}</div>`;
   return h + rmHistHTML(e.id);
 }
 function rmCableExtra(c){
@@ -563,6 +564,8 @@ async function rmClick(ev){
     case 'impact': { const t = e || rdCb(id); if (!t) return; return rmImpactModal(t, RM.last && RM.last.c === id ? RM.last.ll : null); }
     case 'trace': { const c = rdCb(b.dataset.c); if (!c) return; return rmTraceModal({ c, n: e || null, f: b.dataset.f != null ? +b.dataset.f : undefined }); }
     case 'qr': return e && rmLabels([e]);
+    case 'kind': return e && ed && rmKindModal(e);
+    case 'gab': { if (!e) return; try { await needLib('gab'); } catch (er){ return toast(errText(er)); } return gabOpen(e.id); }
     case 'probst': { if (!e || !ed) return; const p = { ...(e.props?.prob || {}) }, open = p.st !== 'resuelto'; if (open){ p.st = 'resuelto'; p.res = new Date().toISOString(); p.by = me?.full_name || ''; } else { p.st = 'abierto'; delete p.res; delete p.by; }
       return rmSave(e, { prob: p }, `${rdName(e)}: problema ${open ? 'resuelto' : 'reabierto'}`); }
     case 'probed': return e && ed && rmProbModal(e);
@@ -1042,3 +1045,52 @@ const _rdReload = rdReload;
 rdReload = async function(){ RM.pw = null; return _rdReload(); };
 // desde el gabinete (gabinete.js): "🔦 Seguir por la traza" en el panel del puerto del ODF
 document.addEventListener('click', ev => { const b = ev.target.closest('[data-rmtrace]'); if (!b) return; ev.preventDefault(); rmTraceFromOdf(b.dataset.n, b.dataset.o, +b.dataset.p); });
+
+/* =========================================================
+   CAMBIAR EL TIPO DE UN ELEMENTO (p. ej. un punto del KMZ que entró como nodo y es una botella o el gabinete de un AP)
+   Primero intenta cambiarlo en el lugar; si el servidor no cambia el tipo, crea el elemento nuevo con los mismos datos,
+   le pasa los cables y lo que cuelga de él, y da de baja el viejo. Todo queda en Cambios.
+   ========================================================= */
+const RM_KINDS = () => rmT1() ? [['nodo', 'Nodo (con gabinete de nodo)'], ['botella', 'Botella de empalme'], ['ap', 'AP (con gabinete chico)'], ['caja', 'Caja / gabinete de derivación'], ['reserva', 'Reserva'], ['poste', 'Poste'], ['cam', 'Cámara / registro'], ['otro', 'Otro']]
+  : [['olt', 'OLT'], ['botella', 'Botella de empalme'], ['caja', 'Caja (NAP / CDO)'], ['ap', 'AP / cliente'], ['reserva', 'Reserva'], ['poste', 'Poste'], ['cam', 'Cámara / registro'], ['otro', 'Otro']];
+function rmKindModal(e){
+  const cur = e.kind === 'otro' && rmSub(e) === 'cam' ? 'cam' : e.kind, L0 = RM_KINDS().filter(([k]) => k !== cur);
+  const nk = rmCablesNear(e).length, nh = RD.els.filter(x => x.parent_id === e.id).length;
+  const m = modal(`<h2>🔁 Cambiar tipo · ${esc(rdName(e))}</h2><p class="muted sm">Hoy es <b>${esc(rmKindTxt(e))}</b>. Se mantienen el código, el nombre, la posición, el historial de lo que se pueda y ${nk ? nk + ' cable' + (nk > 1 ? 's' : '') + ' unido' + (nk > 1 ? 's' : '') : 'los cables'}${nh ? ' y ' + nh + ' elemento' + (nh > 1 ? 's' : '') + ' que cuelgan de acá' : ''}.</p>
+    <label>Pasa a ser</label><select id="ck-k">${L0.map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
+    <p class="muted sm" id="ck-n"></p><div class="err" id="ck-e"></div><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn sec" id="ck-x">Cancelar</button><button class="btn" id="ck-ok">Cambiar</button></div>`);
+  const note = () => { const k = $('#ck-k').value; $('#ck-n').textContent = k === 'botella' && rmT1() ? 'La botella queda intercalada en el cable más cercano (tiene que estar a menos de 60 m).' : k === 'ap' || k === 'caja' ? 'Después podés armarle el gabinete chico: alimentación, splitter y mini patchera.' : e.props?.gab && !['nodo', 'ap', 'caja', 'otro', 'cam'].includes(k) ? 'Ojo: el gabinete cargado en este punto se pierde con este tipo.' : ''; };
+  $('#ck-k').onchange = note; note(); $('#ck-x').onclick = m.close;
+  $('#ck-ok').onclick = async () => { const k = $('#ck-k').value, er = rmKindCheck(e, k); if (er) return void ($('#ck-e').textContent = er); m.close(); await rmChangeKind(e, k); };
+}
+function rmKindCheck(e, k){ if (k === 'botella' && rmT1()){ if (!RD.cbs.length) return 'No hay cables en la red.'; const sn = rdSnap(rdLL(e), RD.cbs.filter(c => c.kind !== 'drop')); if (!sn || sn.off > 60) return 'La botella tiene que quedar sobre un cable y este punto está lejos de todos (más de 60 m).'; } if (e.lat == null) return 'El elemento no tiene posición.'; return ''; }
+async function rmChangeKind(e, k0){
+  if (!needOnline()) return;
+  const kind = k0 === 'cam' ? 'otro' : k0, label = (RM_KINDS().find(x => x[0] === k0) || [k0, k0])[1], descr = `${rdName(e)}: cambia de ${rmKindTxt(e).toLowerCase()} a ${label.toLowerCase()}`;
+  const P = { ...(e.props || {}) };
+  if (kind !== 'nodo'){ delete P.tipo; delete P.drop; }
+  if (!['nodo', 'ap', 'caja', 'otro'].includes(kind)) delete P.gab;
+  if (kind !== 'botella'){ delete P.sp; delete P.spl; }
+  if (kind !== 'olt'){ delete P.olt; delete P.sala; }
+  if (kind !== 'caja'){ delete P.n1; delete P.n2; delete P.in; delete P.ct; delete P.outs; }
+  if (kind !== 'ap') delete P.t;
+  if (kind === 'otro') P.sub = k0 === 'cam' ? 'cam' : 'otro'; else { delete P.sub; delete P.prob; }
+  const geo = {}; if (kind === 'botella' && rmT1()){ const sn = rdSnap(rdLL(e), RD.cbs.filter(c => c.kind !== 'drop')); geo.cable_id = sn.c.id; geo.chain_m = Math.round(sn.chain); geo.lng = +sn.q[0].toFixed(6); geo.lat = +sn.q[1].toFixed(6); }
+  else if (e.kind === 'botella'){ geo.cable_id = null; geo.chain_m = null; }
+  // 1) en el lugar
+  try { const { data: r, error } = await sb.rpc('net_apply', { p_net: RD.net.id, p_tk: 'el', p_id: e.id, p_op: 'upd', p_data: { kind, props: P, ...geo }, p_descr: descr });
+    if (!error && r?.row?.kind === kind){ const i = RD.els.findIndex(x => x.id === e.id); if (i >= 0) RD.els[i] = r.row; RD.ch.unshift({ id: r.change, target_kind: 'el', target_id: e.id, op: 'upd', descr, status: r.status, created_name: me.full_name, created_at: new Date().toISOString() });
+      rmClearCache(); toast('Tipo cambiado.'); RD.sel = e.id; rdBar(); rdDraw(); rdSide(); return; } } catch (er){ if (isNetErr(er)) return toast(errText(er)); }
+  // 2) el servidor no cambia el tipo: elemento nuevo con los mismos datos, se le pasan cables e hijos y se da de baja el viejo
+  const d = { kind, code: e.code || null, name: e.name || null, lng: +e.lng, lat: +e.lat, pos: e.pos === 'confirmada' ? 'confirmada' : 'estimada', props: P, ...geo };
+  if (e.parent_id) d.parent_id = e.parent_id; if (e.port && kind === 'ap') d.port = e.port;
+  const row = await rdApply('el', null, 'add', d, descr + ' (alta con el tipo nuevo)'); if (!row?.id) return;
+  let bad = 0;
+  for (const c of RD.cbs.filter(c => c.a_id === e.id || c.b_id === e.id)){ const upd = c.a_id === e.id ? { a_id: row.id } : { b_id: row.id }; const r = await rdApply('cb', c.id, 'upd', upd, `${c.name || 'Cable'}: ahora llega a ${rdName(row)}`); if (!r || (upd.a_id && r.a_id !== row.id) || (upd.b_id && r.b_id !== row.id)) bad++; }
+  for (const x of RD.els.filter(x => x.parent_id === e.id)) await rdApply('el', x.id, 'upd', { parent_id: row.id }, `${rdName(x)}: ahora cuelga de ${rdName(row)}`);
+  for (const x of RD.els.filter(x => x.props?.poste === e.id)) await rdApply('el', x.id, 'upd', { props: { ...x.props, poste: row.id } }, `${rdName(x)}: montado en ${rdName(row)}`);
+  await rdApply('el', e.id, 'del', {}, descr + ' (baja del anterior)');
+  RD.sel = row.id; rdBar(); rdDraw(); rdSide();
+  toast(bad ? `Tipo cambiado. ${bad} cable${bad > 1 ? 's' : ''} no se pudo reconectar: tocá el cable y unilo de nuevo.` : 'Tipo cambiado.');
+}
+const rmClearCache = () => { for (const k of ['e', 'c', 'h']) IDB.del('kv', CUR_UID + ':net-' + k + '-' + RD.net.id).catch(() => {}); };
