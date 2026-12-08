@@ -1,5 +1,5 @@
 /* =========================================================
-   🌐 RED DE FIBRA (Herramientas → Red, y dentro de cada proyecto) · v5.20
+   🌐 RED DE FIBRA (Herramientas → Red, y dentro de cada proyecto) · v5.37 (con redmas.js: potencia, OLT/ODF, seguimiento de pelos, herramientas de campo)
    Cada red pertenece a un proyecto. Dos tipos:
      troncal: nodos (tipo 1 a 4), cables de N pelos en buffers, botellas de empalme
      ftth:    OLT → botellas → cajas con splitters → AP (el árbol sale del código del AP)
@@ -89,7 +89,7 @@ button.rd-item{cursor:pointer}.rd-item.pend{border-left:4px solid var(--amber)}.
 /* ---------- lista de redes (por proyecto) ---------- */
 async function viewRed(v, a, b){
   rdCss();
-  if (a && a !== 'p') return rdOpen(v, a);
+  if (a && a !== 'p') return rdOpen(v, a, b);
   let nets, projects;
   try { [nets, projects] = await Promise.all([cached('net-list', () => sb.from('net_networks').select('id,project_id,name,kind,asof,asof_note,updated_at').order('name')), loadProjects().catch(() => [])]); }
   catch (e){ if (/net_networks|relation|schema cache/i.test(e.message || '')){ v.innerHTML = '<div class="card"><h2>🌐 Red de fibra</h2><p>Falta cargar <b>35_red.sql</b> en Supabase (SQL Editor). Avisale al administrador.</p></div>'; return; } throw e; }
@@ -155,11 +155,11 @@ function rdFit(){ const pts = [...RD.els.filter(e => e.lat != null).map(e => [e.
   if (pts.length) RD.map.fitBounds(L.latLngBounds(pts).pad(0.08)); else RD.map.setView([-31.6, -60.7], 9); }
 async function rdReload(){ const id = RD.net.id; for (const k of ['n', 'e', 'c', 'h']) await IDB.del('kv', CUR_UID + ':net-' + k + '-' + id).catch(() => {}); const d = await rdFetch(id); Object.assign(RD, d); if (RD.sel && !rdEl(RD.sel) && !rdCb(RD.sel)) RD.sel = null; rdBar(); rdDraw(); rdSide(); }
 function rdBar(){
-  const T = RD.net.kind === 'troncal', ed = rdEdit() && online();
-  const tl = [['sel', 'Seleccionar']].concat(!ed ? [] : [['move', 'Mover'], ...(T ? [['add:nodo', '＋ Nodo'], ['add:botella', '＋ Botella']] : [['add:olt', '＋ OLT'], ['add:botella', '＋ Botella'], ['add:caja', '＋ Caja'], ['add:ap', '＋ AP']]), ['cable', '＋ Cable'], ['add:reserva', '＋ Reserva'], ['del', 'Borrar']]);
+  const T = RD.net.kind === 'troncal', ed = rdEdit();
+  const tl = [['sel', 'Seleccionar']].concat(!ed ? [] : [['move', 'Mover'], ...(T ? [['add:nodo', '＋ Nodo'], ['add:botella', '＋ Botella']] : [['add:olt', '＋ OLT'], ['add:botella', '＋ Botella'], ['add:caja', '＋ Caja'], ['add:ap', '＋ AP / cliente']]), ['cable', '＋ Cable'], ['add:reserva', '＋ Reserva'], ['add:poste', '＋ Poste'], ...(T ? [['add:cam', '＋ Cámara']] : []), ['add:prob', '⚠ Problema'], ['del', 'Borrar']]);
   $('#rd-tools').innerHTML = tl.map(([k, t]) => `<button data-rt="${k}" class="${RD.tool === k ? 'on' : ''}">${t}</button>`).join('');
   $('#rd-tools').querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { RD.tool = b.dataset.rt; RD.draw = RD.tool === 'cable' ? [] : null; rdBar(); rdDraw(); });
-  const hints = { move: 'Arrastrá el elemento a su lugar', 'add:botella': T ? 'Tocá sobre el cable donde está la botella' : 'Tocá donde está la botella', 'add:nodo': 'Tocá donde está el nodo', 'add:olt': 'Tocá donde está la OLT', 'add:caja': 'Tocá donde está la caja', 'add:ap': 'Tocá donde está el AP', 'add:reserva': 'Tocá donde está la reserva', del: 'Tocá el elemento o el cable que querés borrar' };
+  const hints = { 'add:poste': 'Tocá donde está el poste', 'add:cam': 'Tocá donde está la cámara', 'add:prob': 'Tocá donde está el problema', move: 'Arrastrá el elemento a su lugar', 'add:botella': T ? 'Tocá sobre el cable donde está la botella' : 'Tocá donde está la botella', 'add:nodo': 'Tocá donde está el nodo', 'add:olt': 'Tocá donde está la OLT', 'add:caja': 'Tocá donde está la caja', 'add:ap': 'Tocá donde está el AP', 'add:reserva': 'Tocá donde está la reserva', del: 'Tocá el elemento o el cable que querés borrar' };
   const h = $('#rd-hint');
   if (RD.tool === 'cable'){ h.classList.remove('hidden'); h.innerHTML = `<span>Tocá los puntos del recorrido (${RD.draw.length})</span><button id="rd-dz">Deshacer</button><button id="rd-dk">Terminar</button><button id="rd-dx">Cancelar</button>`;
     $('#rd-dz').onclick = () => { RD.draw.pop(); rdBar(); rdDraw(); }; $('#rd-dx').onclick = () => { RD.tool = 'sel'; RD.draw = null; rdBar(); rdDraw(); }; $('#rd-dk').onclick = rdCableEnd; }
@@ -168,7 +168,7 @@ function rdBar(){
   const np = RD.ch.filter(x => x.status === 'pendiente').length; $('#rd-np').textContent = np ? ' ' + np : ''; $('#rd-ch').classList.toggle('danger', !!np);
   const cnt = k => RD.els.filter(e => e.kind === k).length;
   $('#rd-cnt').textContent = T ? `${cnt('nodo')} nodos · ${cnt('botella')} botellas · ${RD.cbs.length} cables · ${rdKm(RD.cbs.reduce((s, c) => s + rdLen(c), 0))}` : `${cnt('ap')} AP · ${cnt('caja')} cajas · ${cnt('botella')} botellas · ${RD.cbs.length} cables`;
-  if (!online() && rdEdit()) $('#rd-cnt').textContent += ' · sin conexión: solo consulta';
+  if (!online() && rdEdit()) $('#rd-cnt').textContent += ' · sin señal: los cambios se guardan en el teléfono';
 }
 
 /* ---------- mapa ---------- */
@@ -304,7 +304,7 @@ function rdDel(tk, x){
   $('#rx-x').onclick = m.close; $('#rx-ok').onclick = async () => { const why = $('#rx-m').value.trim(); m.close(); await rdApply(tk, x.id, 'del', {}, `Borrar ${nm}${why ? ': ' + why : ''}`); };
 }
 function rdAdd(kind, ll){
-  const T = RD.net.kind === 'troncal', cfg = RD.net.cfg || {};
+  const T = RD.net.kind === 'troncal', cfg = RD.net.cfg || {}, sub = { prob: 'prob', cam: 'cam' }[kind] || null, kind0 = kind; if (sub) kind = 'otro';
   let snap = null, parent = null, port = null, code = '';
   if (kind === 'botella' && RD.cbs.length){ snap = rdSnap(ll, RD.cbs); if (T && snap.off > rdPxM() * 40) return toast('Tocá sobre el cable para intercalar la botella.'); if (snap.off > rdPxM() * 40) snap = null; else ll = snap.q; }
   if (kind === 'botella' && T && !RD.cbs.length) return toast('Primero dibujá o subí el cable.');
@@ -314,13 +314,14 @@ function rdAdd(kind, ll){
   if (kind === 'botella' && !T){ const o = RD.els.filter(e => e.kind === 'olt'); if (o.length) parent = rdNear(ll, o).e; }
   const nextN = (k, pre) => { let n = RD.els.filter(e => e.kind === k).length + 1; while (RD.els.some(e => (e.code || '').toLowerCase() === (pre + String(n).padStart(2, '0')).toLowerCase())) n++; return pre + String(n).padStart(2, '0'); };
   const apCode = () => { const c = parent && (parent.code || '').split('-'); if (!c || c.length < 5) return ''; const n = Math.max(0, ...RD.els.filter(e => e.kind === 'ap').map(e => +(e.code || '').split('-')[6] || 0)) + 1; return ['AP', c[1], c[2], c[3], c[4], port, n].join('-'); };
-  code = kind === 'botella' ? nextN('botella', T ? 'BE-' : 'BOT-') : kind === 'caja' ? nextN('caja', 'CDO-') : kind === 'ap' ? apCode() : '';
-  const m = modal(`<h2>＋ ${esc(RD_KIND[kind])}</h2>
+  code = kind === 'botella' ? nextN('botella', T ? 'BE-' : 'BOT-') : kind === 'caja' ? nextN('caja', 'CDO-') : kind === 'ap' ? apCode() : sub === 'prob' ? 'PRB-' + String(RD.els.filter(e => e.props?.sub === 'prob').length + 1).padStart(3, '0') : sub === 'cam' ? nextN('otro', 'CAM-') : '';
+  const m = modal(`<h2>＋ ${esc(sub && typeof RM_SUB !== 'undefined' ? RM_SUB[sub] : RD_KIND[kind])}</h2>
     <div class="grid2"><div><label>Código</label><input id="ra-c" maxlength="80" value="${esc(code)}"></div><div><label>Nombre / dirección</label><input id="ra-n" maxlength="160"></div></div>
     ${kind === 'nodo' ? `<label>Tipo de nodo</label><select id="ra-t">${Object.entries(RD_TIPOS).map(([k, t]) => `<option value="${k}" ${k === '4' ? 'selected' : ''}>${esc(t.n)} · ${esc(t.dist)}</option>`).join('')}</select>` : ''}
     ${kind === 'caja' ? `<label>Cuelga de la botella</label><select id="ra-p"><option value="">— ninguna —</option>${bots.map(b => `<option value="${b.id}" ${parent?.id === b.id ? 'selected' : ''}>${esc(rdName(b))}</option>`).join('')}</select>
       <div class="grid2"><div><label>Splitter nivel 1</label><select id="ra-n1">${['', '1x2', '1x4', '1x8'].map(x => `<option ${x === '1x2' ? 'selected' : ''} value="${x}">${x || 'sin'}</option>`).join('')}</select></div><div><label>Splitter nivel 2</label><select id="ra-n2">${['1x4', '1x8', '1x16', '1x32'].map(x => `<option ${x === '1x8' ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>` : ''}
     ${kind === 'ap' ? `<div class="grid2"><div><label>Cuelga de la caja</label><select id="ra-p"><option value="">— ninguna —</option>${cajas.map(c => `<option value="${c.id}" ${parent?.id === c.id ? 'selected' : ''}>${esc(rdName(c))} (${rdFree(c).length} libres)</option>`).join('')}</select></div><div><label>Salida</label><input id="ra-o" type="number" min="1" max="128" value="${port || ''}"></div></div>` : ''}
+    ${typeof rmAddFields === 'function' ? rmAddFields(kind0, ll) : ''}
     ${kind === 'botella' && snap ? `<p class="muted sm">Sobre el cable <b>${esc(snap.c.name || 'sin nombre')}</b>, a ${rdKm(snap.chain)} de su inicio.</p>` : ''}
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="ra-ok" style="width:auto"> Estoy en el lugar: la posición es la real</label>
     <div class="err" id="ra-e"></div><div class="row" style="justify-content:flex-end;gap:6px"><button class="btn sec" id="ra-x">Cancelar</button><button class="btn" id="ra-go">Agregar</button></div>`);
@@ -333,7 +334,9 @@ function rdAdd(kind, ll){
     if (kind === 'caja'){ d.parent_id = $('#ra-p').value || null; d.props.n1 = $('#ra-n1').value; d.props.n2 = $('#ra-n2').value; }
     if (kind === 'ap'){ d.parent_id = $('#ra-p').value || null; d.port = +$('#ra-o').value || null; const c = rdEl(d.parent_id); if (c && d.port && !rdFree(c).includes(d.port)) return void ($('#ra-e').textContent = 'Esa salida ya está ocupada.'); }
     if (kind === 'botella'){ if (snap){ d.cable_id = snap.c.id; d.chain_m = Math.round(snap.chain); } if (parent) d.parent_id = parent.id; }
-    $('#ra-go').disabled = true; const row = await rdApply('el', null, 'add', d, `Agregar ${RD_KIND[kind].toLowerCase()} ${d.code || d.name || ''}`.trim());
+    if (sub) d.props.sub = sub;
+    if (typeof rmAddRead === 'function'){ const er = rmAddRead(kind0, d); if (er) return void ($('#ra-e').textContent = er); }
+    $('#ra-go').disabled = true; const row = await rdApply('el', null, 'add', d, `Agregar ${(sub && typeof RM_SUB !== 'undefined' ? RM_SUB[sub] : RD_KIND[kind]).toLowerCase()} ${d.code || d.name || ''}`.trim());
     if (!row){ $('#ra-go').disabled = false; return; } m.close(); RD.sel = row.id; RD.tool = 'sel'; rdBar(); rdDraw(); rdSide();
   };
 }
@@ -371,10 +374,10 @@ function rdSide(){
       <h3>Referencias</h3><div class="sm muted">${T ? '● Nodo (el número es su tipo) · ▣ con borde naranja: corte de tramo óptico · ■ verde: botella confirmada · ■ ámbar: a confirmar · ■ rojo: con pelo en servicio cortado' : '▬ OLT · ■ azul: botella · ▼ naranja: caja con splitters · ● verde: AP · ○ reserva'}</div>`;
   }
   else if (e.kind === 'nodo') s.innerHTML = pend + rdNodePanel(e);
-  else if (e.kind === 'botella' && T) s.innerHTML = pend + rdBotPanel(e);
+  else if (e.kind === 'botella' && (T || e.cable_id)) s.innerHTML = pend + rdBotPanel(e);
   else if (e.kind === 'ap') s.innerHTML = pend + rdApPanel(e);
   else if (e.kind === 'caja') s.innerHTML = pend + rdCajaPanel(e);
-  else s.innerHTML = pend + `<h2>${esc(rdName(e))}</h2><div class="rd-row"><span class="rd-chip">${esc(RD_KIND[e.kind])}</span>${rdPosChip(e)}</div>${rdBasics(e)}
+  else s.innerHTML = pend + `<h2>${esc(rdName(e))}</h2><div class="rd-row"><span class="rd-chip">${esc(typeof rmKindTxt === 'function' ? rmKindTxt(e) : RD_KIND[e.kind])}</span>${rdPosChip(e)}</div>${rdBasics(e)}
       ${rdKids(e.id).length ? `<h3>Cuelgan de acá</h3>${rdKids(e.id).map(k => `<button class="rd-item" data-go="${k.id}"><b>${esc(rdName(k))}</b><span class="muted sm">${esc(RD_KIND[k.kind])}${k.name && k.code ? ' · ' + esc(k.name) : ''}</span></button>`).join('')}` : ''}`;
   rdBindSide(e, c);
 }
@@ -398,7 +401,7 @@ function rdNodePanel(n){
     ${rdBasics(n)}`;
 }
 function rdBotPanel(b){
-  const c = rdCableOf(b), sp = rdSp(b), nb = rdBufN(c), ed = rdEdit() && online();
+  const c = rdCableOf(b), sp = rdSp(b), nb = rdBufN(c), ed = rdEdit();
   const der = Object.keys(sp.map).filter(f => +sp.map[f] !== +f).length, hi = Object.values(sp.loss).filter(x => x > 0.2).length, cut = rdCutN(b);
   const A = c.a_id && rdEl(c.a_id), B = c.b_id && rdEl(c.b_id), len = c.id ? rdLen(c) : 0;
   const bufs = [...Array(nb)].map((_, i) => { const fs = [...Array(c.per_buffer)].map((_, k) => i * c.per_buffer + k).filter(f => f < c.fibers), open = RD.open === i;
@@ -425,7 +428,7 @@ function rdFiberAct(b, c, sp, f, ed){
   return h + '</div>';
 }
 function rdCablePanel(c){
-  const A = c.a_id && rdEl(c.a_id), B = c.b_id && rdEl(c.b_id), bots = RD.els.filter(e => e.kind === 'botella' && e.cable_id === c.id).sort((x, y) => (x.chain_m || 0) - (y.chain_m || 0)), use = c.props?.use || {}, ed = rdEdit() && online();
+  const A = c.a_id && rdEl(c.a_id), B = c.b_id && rdEl(c.b_id), bots = RD.els.filter(e => e.kind === 'botella' && e.cable_id === c.id).sort((x, y) => (x.chain_m || 0) - (y.chain_m || 0)), use = c.props?.use || {}, ed = rdEdit();
   const ns = Object.values(use).filter(u => u.s === 'serv').length, nr = Object.values(use).filter(u => u.s === 'res').length;
   return `<h2>Cable ${esc(c.name || 'sin nombre')}</h2><div class="rd-row"><span class="rd-chip">${c.fibers} pelos · ${rdBufN(c)} buffers de ${c.per_buffer}</span><span class="rd-chip">${{ aereo: 'Aéreo', subterraneo: 'Subterráneo', mixto: 'Mixto', drop: 'Drop' }[c.kind]}</span></div>
     <dl class="rd-kv"><dt>Desde</dt><dd>${esc(A ? rdName(A) : '—')}</dd><dt>Hasta</dt><dd>${esc(B ? rdName(B) : '—')}</dd><dt>Largo</dt><dd>${rdKm(rdLen(c))}</dd><dt>Botellas</dt><dd>${bots.length}</dd></dl>
@@ -436,7 +439,7 @@ function rdCablePanel(c){
     ${bots.length ? `<h3>Botellas sobre este cable</h3>${bots.map(b => `<button class="rd-item" data-go="${b.id}"><b>${esc(rdName(b))}</b><span class="muted sm">${b.chain_m != null ? rdKm(+b.chain_m) : ''}${rdCutN(b) ? ' · <b style="color:var(--red)">pelo cortado</b>' : ''}</span></button>`).join('')}` : ''}`;
 }
 function rdApPanel(a){
-  const caja = a.parent_id && rdEl(a.parent_id), bot = caja?.parent_id && rdEl(caja.parent_id), m = (a.code || '').split('-'), ok = m.length >= 7, ed = rdEdit() && online();
+  const caja = a.parent_id && rdEl(a.parent_id), bot = caja?.parent_id && rdEl(caja.parent_id), m = (a.code || '').split('-'), ok = m.length >= 7, ed = rdEdit();
   const pl = rdPathUp(a), km = pl.length > 1 ? cumOf(pl.map(p => [p[1], p[0]])).pop() / 1000 : 0, fus = Math.max(1, pl.length - 1);
   const sl = s => ({ '1x2': 3.7, '1x4': 7.3, '1x8': 10.5, '1x16': 13.7, '1x32': 17.1 }[s] || 0), n1 = caja?.props?.n1 ?? '1x2', n2 = caja?.props?.n2 || '1x8';
   const pw = 3 - sl(n1) - sl(n2) - fus * 0.1 - 0.6 - km * 0.35, f1 = x => x.toFixed(1).replace('.', ','), old = a.props?.old || [];
@@ -444,14 +447,14 @@ function rdApPanel(a){
     ${ok ? `<div class="rd-parts"><span><b>${esc(m[1])}</b>OLT</span><span><b>${esc(m[2])}</b>rama</span><span><b>${esc(m[3])}</b>botella</span><span><b>${esc(m[4])}</b>caja</span><span><b>${esc(m[5])}</b>salida</span><span><b>${esc(m[6])}</b>n° AP</span></div>` : ''}
     <h3>De dónde cuelga</h3>${bot ? `<button class="rd-item" data-go="${bot.id}">Botella <b>${esc(rdName(bot))}</b></button>` : ''}${caja ? `<button class="rd-item" data-go="${caja.id}">Caja <b>${esc(rdName(caja))}</b><span class="muted sm">${esc(caja.name || '')} · splitter ${esc(n1 || 'sin')} → ${esc(n2)}</span></button><div class="rd-item">Salida <b>${a.port || '—'}</b></div>` : '<div class="rd-alert">Todavía no está asociado a una caja.</div>'}
     <div class="rd-row">${caja ? `<button class="btn small" id="ra-light">${RD.light === a.id ? 'Apagar camino' : 'Iluminar camino'}</button>` : ''}${ed ? '<button class="btn sec small" id="ra-move">Derivar a otra caja o salida</button>' : ''}</div>
-    ${caja ? `<h3>Potencia esperada en el AP</h3><dl class="rd-kv"><dt>Salida de la OLT</dt><dd>+3,0 dBm</dd>${n1 ? `<dt>Splitter ${esc(n1)}</dt><dd>−${f1(sl(n1))} dB</dd>` : ''}<dt>Splitter ${esc(n2)}</dt><dd>−${f1(sl(n2))} dB</dd><dt>${fus} fusiones</dt><dd>−${f1(fus * 0.1)} dB</dd><dt>2 conectores</dt><dd>−0,6 dB</dd><dt>${km.toFixed(2).replace('.', ',')} km</dt><dd>−${(km * 0.35).toFixed(2).replace('.', ',')} dB</dd><dt><b>Debería llegar</b></dt><dd><b>${f1(pw)} dBm</b></dd></dl><p class="muted sm">Valores típicos; la distancia es en línea entre elementos.</p>` : ''}
+    ${caja && typeof rmPowerAt !== 'function' ? `<h3>Potencia esperada en el AP</h3><dl class="rd-kv"><dt>Salida de la OLT</dt><dd>+3,0 dBm</dd>${n1 ? `<dt>Splitter ${esc(n1)}</dt><dd>−${f1(sl(n1))} dB</dd>` : ''}<dt>Splitter ${esc(n2)}</dt><dd>−${f1(sl(n2))} dB</dd><dt>${fus} fusiones</dt><dd>−${f1(fus * 0.1)} dB</dd><dt>2 conectores</dt><dd>−0,6 dB</dd><dt>${km.toFixed(2).replace('.', ',')} km</dt><dd>−${(km * 0.35).toFixed(2).replace('.', ',')} dB</dd><dt><b>Debería llegar</b></dt><dd><b>${f1(pw)} dBm</b></dd></dl><p class="muted sm">Valores típicos; la distancia es en línea entre elementos.</p>` : ''}
     ${rdBasics(a)}`;
   if (RD.moving === a.id){ const cs = RD.els.filter(x => x.kind === 'caja' && (rdFree(x).length || x.id === a.parent_id)).sort((x, y) => havm(rdLL(a), rdLL(x)) - havm(rdLL(a), rdLL(y))).slice(0, 12);
     h += `<h3>Nueva ubicación (las 12 cajas más cercanas con salidas libres)</h3>${cs.map(x => `<div class="rd-item"><b>${esc(rdName(x))}</b><span class="muted sm">${esc(x.name || '')} · a ${Math.round(havm(rdLL(a), rdLL(x)))} m</span><div class="rd-pick">${rdFree(x).map(p => `<button data-mv="${x.id}|${p}">salida ${p}</button>`).join('')}</div></div>`).join('') || '<p class="muted sm">No hay cajas con salidas libres.</p>'}`; }
   return h;
 }
 function rdCajaPanel(c){
-  const aps = rdKids(c.id).filter(e => e.kind === 'ap'), np = rdPorts(c), n1 = c.props?.n1 ?? '1x2', n2 = c.props?.n2 || '1x8', bot = c.parent_id && rdEl(c.parent_id), ed = rdEdit() && online();
+  const aps = rdKids(c.id).filter(e => e.kind === 'ap'), np = rdPorts(c), n1 = c.props?.n1 ?? '1x2', n2 = c.props?.n2 || '1x8', bot = c.parent_id && rdEl(c.parent_id), ed = rdEdit();
   const H = Math.max(120, 22 + np * 26), o = [], mid = H / 2;
   o.push(`<line x1="6" y1="${mid}" x2="${n1 ? 54 : 130}" y2="${mid}" stroke="#1D4ED8" stroke-width="3"/>`);
   if (n1) o.push(`<path d="M54 ${mid - 16}L54 ${mid + 16}L86 ${mid}Z" fill="#F08A8A" stroke="#12222E"/><text x="56" y="${mid + 30}" font-size="11">${esc(n1)}</text><line x1="86" y1="${mid - 5}" x2="130" y2="${mid - 5}" stroke="#12222E" stroke-width="1.5"/><line x1="86" y1="${mid + 6}" x2="104" y2="${mid + 6}" stroke="#EA7A0C" stroke-width="1.5"/><text x="88" y="${mid + 44}" font-size="9" fill="#B45309">resto: reserva</text>`);
@@ -503,7 +506,7 @@ function rdBindSide(e, c){
     $('#rn-tipo')?.addEventListener('change', ev => { const props = { ...(e.props || {}), tipo: +ev.target.value }; delete props.drop; rdApply('el', e.id, 'upd', { props }, `${rdName(e)}: pasa a ${RD_TIPOS[ev.target.value].n}`); });
     s.querySelectorAll('[data-buf]').forEach(b => b.onclick = () => { const i = +b.dataset.buf, cur = rdDropOf(e).filter(x => x < 24), drop = cur.includes(i) ? cur.filter(x => x !== i) : [...cur, i].sort((x, y) => x - y);
       rdApply('el', e.id, 'upd', { props: { ...(e.props || {}), drop } }, `${rdName(e)}: el buffer B${i + 1} ahora ${drop.includes(i) ? 'baja al distribuidor' : 'pasa de largo'}`); }); }
-  if (e.kind === 'botella' && RD.net.kind === 'troncal'){
+  if (e.kind === 'botella' && (RD.net.kind === 'troncal' || e.cable_id)){
     const cb = rdCableOf(e), sp = rdSp(e), save = (sp2, descr) => rdApply('el', e.id, 'upd', { props: { ...(e.props || {}), sp: sp2 } }, descr);
     s.querySelectorAll('[data-open]').forEach(x => x.onclick = () => { RD.open = RD.open === +x.dataset.open ? null : +x.dataset.open; RD.pick = null; RD.deriv = null; rdSide(); });
     s.querySelectorAll('.rd-fr').forEach(x => x.onclick = () => { RD.pick = RD.pick === +x.dataset.f ? null : +x.dataset.f; RD.deriv = null; rdSide(); });
@@ -532,10 +535,10 @@ function rdTray(){
   const mgr = rdMgr() && online();
   const m = modal(`<div class="row between"><h2 style="margin:0">Cambios de la red</h2><button class="btn sec small" id="rt-x">Cerrar</button></div>
     <p class="muted sm">El técnico registra el cambio en el lugar y la red queda actualizada al momento. Supervisor, coordinador, PM o administrador lo confirma o lo rechaza; si se rechaza, vuelve a como estaba.</p>
-    <div style="display:grid;gap:6px;max-height:60vh;overflow:auto">${RD.ch.map(h => `<div class="rd-item ${h.status === 'pendiente' ? 'pend' : h.status === 'confirmado' ? 'ok' : 'rej'}"><div><b>${esc(h.descr)}</b></div>
-      <div class="muted sm">${esc(fmtDT(h.created_at))} · ${esc(h.created_name || '')} · ${h.status === 'pendiente' ? 'pendiente de confirmar' : h.status === 'confirmado' ? 'confirmado' + (h.decided_name && h.decided_name !== h.created_name ? ' por ' + esc(h.decided_name) : '') : 'rechazado' + (h.decided_name ? ' por ' + esc(h.decided_name) : '') + (h.note ? ': ' + esc(h.note) : '')}</div>
+    <div style="display:grid;gap:6px;max-height:60vh;overflow:auto">${RD.ch.map(h => `<div class="rd-item ${h.status === 'pendiente' || h.status === 'sin enviar' ? 'pend' : h.status === 'confirmado' ? 'ok' : 'rej'}"><div><b>${h.status === 'sin enviar' ? '📴 ' : ''}${esc(h.descr)}</b></div>
+      <div class="muted sm">${esc(fmtDT(h.created_at))} · ${esc(h.created_name || '')} · ${h.status === 'sin enviar' ? 'guardado en el teléfono: se envía cuando haya señal' : h.status === 'pendiente' ? 'pendiente de confirmar' : h.status === 'confirmado' ? 'confirmado' + (h.decided_name && h.decided_name !== h.created_name ? ' por ' + esc(h.decided_name) : '') : 'rechazado' + (h.decided_name ? ' por ' + esc(h.decided_name) : '') + (h.note ? ': ' + esc(h.note) : '')}</div>
       ${mgr && h.target_kind === 'red' && (h.op === 'import' || h.op === 'del') && h.status !== 'rechazado' ? `<div class="rd-row"><button class="btn sec small" data-undo="${h.id}" style="${h.op === 'import' ? 'color:var(--red)' : ''}">${h.op === 'import' ? 'Deshacer esta carga' : 'Recuperar lo borrado'}</button></div>` : ''}
-      ${h.status === 'pendiente' && mgr ? `<div class="rd-row"><button class="btn small" data-ok="${h.id}">Confirmar</button><button class="btn sec small" data-rej="${h.id}" style="color:var(--red)">Rechazar</button>${h.target_id && h.op !== 'del' ? `<button class="btn sec small" data-see="${h.target_id}">Ver en el mapa</button>` : ''}</div>` : ''}</div>`).join('') || '<p class="muted">Todavía no hay cambios registrados.</p>'}</div>`, { wide: true });
+      ${h.status === 'pendiente' && mgr && !String(h.id).startsWith('q') ? `<div class="rd-row"><button class="btn small" data-ok="${h.id}">Confirmar</button><button class="btn sec small" data-rej="${h.id}" style="color:var(--red)">Rechazar</button>${h.target_id && h.op !== 'del' ? `<button class="btn sec small" data-see="${h.target_id}">Ver en el mapa</button>` : ''}</div>` : ''}</div>`).join('') || '<p class="muted">Todavía no hay cambios registrados.</p>'}</div>`, { wide: true });
   $('#rt-x').onclick = m.close;
   const dec = async (id, ok) => { if (!needOnline()) return; const { error } = await sb.rpc('net_decide', { p_change: +id, p_ok: ok, p_note: null }); if (error) return toast(errText(error)); m.close(); await rdReload(); rdTray(); };
   m.el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => dec(b.dataset.ok, true));

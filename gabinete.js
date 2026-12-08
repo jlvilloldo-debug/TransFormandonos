@@ -22,6 +22,10 @@ const GB_CAT = {
   odf48: { n: 'ODF 48 hilos', u: 2, kind: 'odf', hilos: 48 }, odf96: { n: 'ODF 96 hilos', u: 4, kind: 'odf', hilos: 96 }, odf24: { n: 'ODF 24 hilos', u: 1, kind: 'odf', hilos: 24 },
   dpdu: { n: 'DPDU distribución −48 V', u: 1, kind: 'ene' }, rect: { n: 'Rectificador', u: 1, kind: 'ene' }, fsu: { n: 'Unidad de supervisión', u: 1, kind: 'ene' },
   guia: { n: 'Guía de cables', u: 1, kind: 'acc' }, bandeja: { n: 'Bandeja', u: 1, kind: 'acc' }, ciego: { n: 'Panel ciego', u: 1, kind: 'acc' },
+  ma5800x2: { n: 'OLT Huawei MA5800-X2', u: 1, kind: 'eq', w: null, tech: 'GPON', ports: [...gbP('0/1/', 0, 15, 'pon'), ...gbP('0/2/', 0, 15, 'pon'), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
+  ma5800x7: { n: 'OLT Huawei MA5800-X7', u: 6, kind: 'eq', w: null, tech: 'GPON', ports: [...[1, 2, 3, 4, 5, 6, 7].flatMap(s => gbP(`0/${s}/`, 0, 15, 'pon')), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
+  c320: { n: 'OLT ZTE C320', u: 2, kind: 'eq', w: null, tech: 'GPON', ports: [...gbP('1/1/', 1, 16, 'pon'), ...gbP('1/2/', 1, 16, 'pon'), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
+  olt16: { n: 'OLT genérica 16 PON', u: 1, kind: 'eq', w: null, tech: 'GPON', ports: [...gbP('PON ', 1, 16, 'pon'), ...gbP('UP', 1, 4, 'sfp+'), { n: 'MGMT', ty: 'mgmt' }] },
   otro: { n: 'Otro equipo', u: 1, kind: 'eq', w: [0, 0], tech: '', ports: [] },
 };
 const GB_MODEL = { ext41: { n: 'Gabinete exterior · 41 U', H: 41 }, int42: { n: 'Gabinete interior en shelter · 42 U', H: 42 } };
@@ -171,7 +175,7 @@ const gbShort = s => String(s || '').replace('NetEngine 8000 ', 'NE ').replace('
 const gbOdfShort = o => (gbOdf(o)?.name || o).split(' · ')[0].replace('Distribuidor', 'Distrib.');
 function gbOcc(face, skip){ const s = new Set(); GB.g.rack.forEach(r => { if (r === skip) return; if (r.face === 'both' || r.face === face) for (let k = 0; k < r.h; k++) s.add(r.u + k); }); return s; }
 function gbFits(u, h, face, skip){ if (u < 1 || u + h - 1 > GB.g.H) return false; const fs = face === 'both' ? ['front', 'rear'] : [face]; return fs.every(f => { const o = gbOcc(f, skip); return [...Array(h).keys()].every(k => !o.has(u + k)); }); }
-const gbCanEd = () => rdEdit() && online();
+const gbCanEd = () => rdEdit();   // sin señal también: el cambio queda guardado en el teléfono (redmas.js)
 const gbFib = i => RD_FIB[i % 12];
 const gbAbbr = () => String(GB.n.name || GB.n.code || 'NOD').replace(/^EPI\s*-\s*/i, '').normalize('NFD').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'NOD';
 
@@ -390,7 +394,7 @@ function gbPortPanel(){
   if (!GB.port || !gbOdf(GB.port[0])) return `<div class="gb-card"><h2>Elegí un puerto</h2><p class="muted sm" style="margin:0">Vas a ver de qué cable, buffer y pelo viene, si pasa por la acometida, y adónde va.</p></div>`;
   const [o, p] = GB.port, i = gbPI(o, p), c = gbCord(o, p), e = gbEq(o, p), ed = gbCanEd();
   return `<div class="gb-card"><h2>${esc(gbOdf(o).name)} · puerto ${p}</h2>${i ? `<div class="gb-chips" style="margin:4px 0 8px">${i.acom != null ? `<span class="gb-chip"><span class="gb-sq" style="background:${gbB(i.acom)[1]}"></span>En el ODF: acometida B${i.acom + 1}</span>` : ''}<span class="gb-chip"><span class="gb-sq" style="background:${gbB(i.buf)[1]}"></span>${i.acom != null ? 'Lleva el ' : ''}B${i.buf + 1} ${gbB(i.buf)[0].toLowerCase()} ${gbSideTxt(i.side)}</span><span class="gb-chip"><span class="gb-sq" style="background:${gbFib(i.fib)[1]}"></span>pelo ${i.fib + 1} ${gbFib(i.fib)[0]}</span></div>` : ''}
-    <h3>Recorrido</h3>${gbTrace(o, p)}
+    <h3>Recorrido</h3>${gbTrace(o, p)}${i && typeof rmTraceFromOdf === 'function' ? `<div class="gb-row" style="margin-top:8px"><button class="btn sec small" data-rmtrace="1" data-n="${esc(GB.n.id)}" data-o="${esc(o)}" data-p="${p}">🔦 Seguir por la traza hasta la otra punta</button></div>` : ''}
     ${ed && i ? `<div class="gb-row" style="margin-top:10px">${c ? '<button class="btn sec small" data-unic style="color:var(--red)">Quitar cordón</button>' : e ? '<button class="btn sec small" data-goeq>Ver el equipo</button>' : '<button class="btn small" data-mkic>＋ Cordón a otro puerto de ODF</button>'}</div>` : ''}
     ${GB.pick ? `<div class="gb-alert info" style="margin-top:8px">Tocá el puerto de destino (podés cambiar de ODF arriba). <button class="btn sec small" data-nopick>Cancelar</button></div>` : ''}</div>`;
 }
