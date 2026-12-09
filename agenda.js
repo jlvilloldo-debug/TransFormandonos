@@ -127,7 +127,7 @@ async function agLoad(){
   const prevFrom = addDays(from, -7);
   const COLS = TASK_COLS + ',slot,work_kind,skill,weekly';
   const q = async (p) => { const r = await p; if (r.error) throw r.error; return r.data || []; };
-  let staff, contrs, guards = [], hols = [], tasks, tray = [], missingSql = false;
+  let staff, contrs, guards = [], hols = [], tasks, tray = [], vacs = [], missingSql = false;
   try {
     [staff, contrs, guards, hols, tasks, tray] = await Promise.all([
       cachedQuick('ag-staff', () => sb.from('hh_staff').select('id,user_id,name,kind,company,phone,base,active,sort,skills').eq('active', true).order('sort').order('name').limit(500)),
@@ -137,6 +137,7 @@ async function agLoad(){
       cachedQuick('ag-t:' + from, () => sb.from('tasks').select(COLS).gte('due_date', prevFrom).lte('due_date', to).neq('status', 'cancelada').limit(3000)),
       agCan() ? cachedQuick('ag-tray', () => sb.from('tasks').select(COLS).eq('status', 'sin_asignar').order('due_date').limit(300)) : [],
     ]);
+    try { await needLib('vac'); vacs = await vacLoad(from, to); } catch { vacs = []; }   // v5.40: vacaciones confirmadas = VAC
   } catch (e){
     if (/skills|slot|work_kind|weekly|column/i.test(e.message || '')) missingSql = true; else throw e;
   }
@@ -148,6 +149,7 @@ async function agLoad(){
     ct: s.kind === 'contratista', co: s.company || '', col: AG_COLS[i % AG_COLS.length], crew: linked.get(s.id) || null, user_id: s.user_id }));
   contrs.filter(c => !c.staff_id).forEach(c => rows.push({ key: 'c:' + c.id, type: 'contr', id: c.id, name: c.name, base: c.base || '', skills: c.skills || [], phone: c.phone || '', ct: true, co: c.contact_name || '', col: '#EA580C' }));
   const av = {}; guards.forEach(g => { if (AG_AV[g.code]) av['s:' + g.staff_id + '|' + g.day] = g.code; });
+  if (typeof vacIntoAv === 'function') vacIntoAv(av, vacs);
   const hol = Object.fromEntries(hols.map(h => [h.day, h.name || 'Feriado']));
   const rowsOf = t => { const ks = (t.staff_ids || []).map(id => 's:' + id).filter(k => rows.some(r => r.key === k));
     if (ks.length) return ks; if (!t.contractor_id) return []; const c = cById.get(t.contractor_id); if (!c) return []; return [c.staff_id && rows.some(r => r.key === 's:' + c.staff_id) ? 's:' + c.staff_id : 'c:' + c.id]; };
@@ -181,7 +183,7 @@ function agRender(v){
         <label class="btn sec" style="margin:0;cursor:pointer">⬆ Subir Excel<input type="file" id="ag-xi" accept=".xlsx,.xls,.csv" class="hidden"></label></div>` : ''}</div>
     <div class="ag-head"><div class="ag-weeknav"><button data-agw="-1" aria-label="Semana anterior">‹</button><b>${lbl}</b><button data-agw="1" aria-label="Semana siguiente">›</button><button data-agw="0">Esta semana</button></div>
       ${mgr ? `<div class="ag-seg">${[['week', 'Semana'], ['day', 'Día'], ['tech', 'Vista del técnico']].map(([k, l]) => `<button data-agv="${k}" class="${AG.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}</div>
-    <div id="ag-alert"></div>
+    <div id="ag-alert"></div><div id="ag-vac"></div>
     ${mgr ? agKpis() : ''}
     ${mgr && AG.view !== 'tech' ? agFilters() : ''}
     <div id="ag-pick"></div><div id="ag-body"></div>
@@ -189,6 +191,7 @@ function agRender(v){
       <p class="muted sm">La disponibilidad sale de <a href="#/tools/hh/guardias">Horas y guardias</a>. Tocá el nombre de una persona para cargar su base y habilidades.</p>` : ''}`;
   agBody(); agBind(v);
   if (mgr && typeof hhGuardAlert === 'function') hhGuardAlert($('#ag-alert')).catch(() => {});   // aviso del día 16: guardias para RRHH
+  if (typeof vacPanel === 'function') vacPanel($('#ag-vac'), { week: AG.wk, after: () => route() }).catch(() => {});   // v5.40: 🏖 ausentes por vacaciones
 }
 function agKpis(){
   const D = AG.data, days = agDays(), today = todayStr();

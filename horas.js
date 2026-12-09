@@ -855,7 +855,8 @@ async function hhProjCal(body, p, tasks){
       <a class="btn sec small" href="#/recursos/p/${esc(p.id)}">🏗 Asignar recursos (Equipo)</a></div>
       <div style="margin-top:10px;display:grid;gap:6px">${line('Hoy', who(today))}${line('Mañana', who(tom))}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><span class="muted sm">Recursos del proyecto:</span>${people.length ? people.map(s => `<span class="pill" style="background:var(--bg2,#F1F5F9)">${esc(hhPretty(s.name))}<span class="muted"> · ${esc(HH_SK[s.kind] || '')}</span></span>`).join('') : '<span class="muted sm">Ninguno todavía. Asignalos en 🏗 Equipo.</span>'}</div></div>
-    <div id="pc-grid"></div><div id="pc-sum"></div><div id="pc-tk"></div>`;
+    <div id="pc-vac"></div><div id="pc-grid"></div><div id="pc-sum"></div><div id="pc-tk"></div>`;
+  needLib('vac').then(() => vacPanel($('#pc-vac'), { ids, title: 'Vacaciones del equipo del proyecto' })).catch(() => {});   // v5.40
   await hhViewGuards($('#pc-grid'), per, opt);
   const sumBox = $('#pc-sum');
   try {
