@@ -651,8 +651,14 @@ const rdD = d => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
 async function rdUpload(){
   if (!rdMgr() || !needOnline()) return;
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.kmz,.kml,.xlsx,.xls,.csv,.sor,.pdf';
-  inp.onchange = async () => {
-    const files = [...inp.files].slice(0, 30); if (!files.length) return;
+  inp.onchange = () => rdUploadFiles([...inp.files]);
+  inp.click();
+}
+// también la usa la Planilla de empalme (planilla.js) para cargar la planilla generada a la Red
+async function rdUploadFiles(list){
+  if (!rdMgr() || !needOnline()) return;
+  {
+    const files = list.slice(0, 30); if (!files.length) return;
     const P = { els: [], cbs: [], probs: [], spl: null };       // spl = empalmes por progresiva (planilla o .sor)
     try {
       for (const f of files){
@@ -668,8 +674,7 @@ async function rdUpload(){
     if (P.spl) P.spl.ev.sort((a, b) => a.m - b.m);
     if (P.dupL || P.dupP) P.probs.push(`El archivo tenía ${[P.dupL ? rdPl(P.dupL, 'línea repetida', 'líneas repetidas') : '', P.dupP ? rdPl(P.dupP, 'punto repetido', 'puntos repetidos') : ''].filter(Boolean).join(' y ')}: se cargan una sola vez.`);
     rdPreview(P, files.map(f => f.name).join(', '));
-  };
-  inp.click();
+  }
 }
 function rdReadKml(pms, P){
   const seen = new Map();

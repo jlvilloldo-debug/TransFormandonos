@@ -524,7 +524,7 @@ function rmElExtra(e){
 function rmCableExtra(c){
   const T = rmT1(), A = c.a_id && rdEl(c.a_id), B = c.b_id && rdEl(c.b_id);
   let h = `<div class="sm muted">${A && B ? `Desde ${esc(rdName(A))}: <b>${esc(rmST(c, A))}</b> · desde ${esc(rdName(B))}: <b>${esc(rmST(c, B))}</b>` : 'Cable sin elementos en las puntas: unilo a un nodo / OLT para poder seguir sus pelos.'}</div>`;
-  h += `<div class="rd-row">${T ? `<button class="btn small" data-rm="trace" data-c="${esc(c.id)}">🔦 Seguir un pelo</button>` : ''}<button class="btn sec small" data-rm="impact" data-id="${esc(c.id)}">⚡ ¿Qué afecta un corte${RM.last && RM.last.c === c.id ? ' en el punto tocado' : ''}?</button></div>`;
+  h += `<div class="rd-row">${T ? `<button class="btn small" data-rm="trace" data-c="${esc(c.id)}">🔦 Seguir un pelo</button><button class="btn sec small" data-rm="pe" data-c="${esc(c.id)}">📐 Planilla de empalme</button>` : ''}<button class="btn sec small" data-rm="impact" data-id="${esc(c.id)}">⚡ ¿Qué afecta un corte${RM.last && RM.last.c === c.id ? ' en el punto tocado' : ''}?</button></div>`;
   if (T){ const hs = rmHealthy(c, 8); if (hs.length) h += `<h3>Pelos libres más sanos</h3><p class="muted sm">Sin cortes ni derivaciones, ordenados por la atenuación sumada en sus botellas (planilla de empalmes). Sirven para derivar.</p><div class="rd-pick">${hs.map(x => `<button data-rm="trace" data-c="${esc(c.id)}" data-f="${x.f}">${rdDot(c, x.f)}${esc(rdFName(c, x.f))}<small style="margin-left:3px">${x.k ? rmF(x.s, 2) : '—'}</small></button>`).join('')}</div>`; }
   return h + rmHistHTML(c.id);
 }
@@ -564,6 +564,7 @@ async function rmClick(ev){
     case 'impact': { const t = e || rdCb(id); if (!t) return; return rmImpactModal(t, RM.last && RM.last.c === id ? RM.last.ll : null); }
     case 'trace': { const c = rdCb(b.dataset.c); if (!c) return; return rmTraceModal({ c, n: e || null, f: b.dataset.f != null ? +b.dataset.f : undefined }); }
     case 'qr': return e && rmLabels([e]);
+    case 'pe': { const c = rdCb(b.dataset.c); if (!c) return; try { await needLib('pe'); } catch (er){ return toast(errText(er)); } return peDesdeRed(c); }
     case 'kind': return e && ed && rmKindModal(e);
     case 'gab': { if (!e) return; try { await needLib('gab'); } catch (er){ return toast(errText(er)); } return gabOpen(e.id); }
     case 'probst': { if (!e || !ed) return; const p = { ...(e.props?.prob || {}) }, open = p.st !== 'resuelto'; if (open){ p.st = 'resuelto'; p.res = new Date().toISOString(); p.by = me?.full_name || ''; } else { p.st = 'abierto'; delete p.res; delete p.by; }
