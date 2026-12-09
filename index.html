@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>InspectApp · Transformándonos</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ne5gk7f34FhPQDNJE6s/0IyH8WM6h0K4TUn6MapHUPQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://iaysoqqzdwkmsgixqbub.supabase.co https://*.tile.openstreetmap.org; connect-src 'self' https://iaysoqqzdwkmsgixqbub.supabase.co wss://iaysoqqzdwkmsgixqbub.supabase.co https://api.open-meteo.com; media-src 'self' blob: https://iaysoqqzdwkmsgixqbub.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-nORyJE64/RPn8xuZOZZAahvk4WhgE++2HUMUfe8gzc8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://iaysoqqzdwkmsgixqbub.supabase.co https://*.tile.openstreetmap.org; connect-src 'self' https://iaysoqqzdwkmsgixqbub.supabase.co wss://iaysoqqzdwkmsgixqbub.supabase.co https://api.open-meteo.com; media-src 'self' blob: https://iaysoqqzdwkmsgixqbub.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#0F2A4A">
 <meta name="mobile-web-app-capable" content="yes">
@@ -465,7 +465,7 @@ if (window.top !== window.self){ try { window.top.location = window.self.locatio
 const SUPABASE_URL = 'https://iaysoqqzdwkmsgixqbub.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_WmRavCR6O6jEpJiUfGl0mA_9tzkdwDH';
 const AUTH_STORAGE_KEY = 'sb-iaysoqqzdwkmsgixqbub-auth-token';
-const APP_VERSION = '5.40.0';
+const APP_VERSION = '5.41.0';
 /* Módulos y librerías que se cargan recién cuando hacen falta (la app arranca más liviana).
    Solo archivos propios de la app (misma dirección): la política de seguridad no deja cargar de otros sitios. */
 const LIBS = { xlsx: 'xlsx.full.min.js', jszip: 'jszip.min.js', jsqr: 'jsQR.js', qr: 'qrcode.js', donde: 'donde.js', control: 'control.js', stock: 'stock.js', sitios: 'sitios.js', hys: ['hys_data.js', 'hys.js'], agenda: 'agenda.js', vac: 'vacaciones.js', recursos: 'recursos.js', red: ['red.js', 'redmas.js'], pe: 'planilla.js', gab: 'gabinete.js', fix: 'correcciones.js', bases: 'bases.js', instr: 'instrumental.js', help: 'help.js', arc: 'archivo.js', pjf: 'pjarchivos.js', trash: 'papelera.js', tplpdf: 'tplpdf.js', pdfjs: 'pdf.min.js', dc: ['qrcode.js', 'datacenter.js'] };
@@ -1652,7 +1652,7 @@ async function mergeLocal(rows){
   }
   return [...map.values()].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
 }
-const canDelete = r => isAdmin() || (r.status === 'borrador' && (r.inspector_id === me.id || isManager()));
+const canDelete = r => isAdmin() || ['supervisor', 'pm'].includes(me.role) || (r.status === 'borrador' && (r.inspector_id === me.id || isManager()));   // v5.41: supervisor y PM borran cualquier inspección (va a la papelera)
 function inspTable(rows){
   if (!rows.length) return '<p class="muted">Todavía no hay inspecciones.</p>';
   return `<div class="tblwrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Sitio</th><th class="hide-sm">Plantilla</th><th class="hide-sm">Técnico</th><th>Puntaje</th><th>Estado</th><th></th></tr></thead><tbody>
@@ -4117,7 +4117,7 @@ async function viewOrg(v){
         ${isManager() ? `<td data-hhcell="${esc(m.id)}" class="sm muted">…</td>` : ''}
         <td style="white-space:nowrap">${adm && m.id !== me.id ? `<button class="btn small ${m.active ? 'danger' : 'sec'}" data-toggle="${esc(m.id)}" data-active="${m.active}">${m.active ? 'Desactivar' : 'Activar'}</button>${m.role !== 'admin' ? ` <button class="btn small sec" data-delusr="${esc(m.id)}" title="Borrar la cuenta">🗑 Borrar</button>` : ''}` : ''}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="muted sm">Roles: <b>Admin</b> administra usuarios, sitios y plantillas y puede borrar cualquier inspección · <b>Supervisor</b> y <b>PM</b> gestionan proyectos, tareas y sitios, programan fechas y validan las que proponen las contratistas · <b>Coordinador</b> gestiona proyectos y tareas y programa fechas (no valida propuestas) · <b>Técnico</b> carga inspecciones, avance, horas y su jornada de vehículo · <b>Contratista</b> ve solo sus tareas y sitios, propone fechas y carga avance y actas.</p></div>
+      <p class="muted sm">Roles: <b>Admin</b> administra usuarios, sitios y plantillas y puede borrar cualquier inspección · <b>Supervisor</b> y <b>PM</b> gestionan proyectos, tareas y sitios, borran inspecciones y vacían la papelera, programan fechas y validan las que proponen las contratistas · <b>Coordinador</b> gestiona proyectos y tareas y programa fechas (no valida propuestas) · <b>Técnico</b> carga inspecciones, avance, horas y su jornada de vehículo · <b>Contratista</b> ve solo sus tareas y sitios, propone fechas y carga avance y actas.</p></div>
     <div class="card"><h2>Verificación en dos pasos</h2>
       <p class="muted" style="margin-top:0">Además de la contraseña, al ingresar se pide un código que genera tu celular. Si alguien roba tu contraseña, igual no puede entrar.${['admin','supervisor','pm'].includes(me.role) ? ' <b>Recomendado para tu rol.</b>' : ''}</p>
       <div id="mfa-body" class="muted sm">Cargando…</div></div>`;

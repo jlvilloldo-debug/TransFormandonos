@@ -28,7 +28,7 @@ const HELP = [
     ['Hacer una inspección', 'Proyecto → Inspecciones → "+ Nueva": se ofrecen solo las planillas y los sitios del proyecto.'],
     ['Corregir una inspección ya enviada', 'Abrí el informe → "✏️ Reabrir para corregir", escribí el motivo: vuelve a borrador, corregís respuestas, fotos, notas o el sitio (📍 Cambiar sitio) y la completás de nuevo. Queda registrado quién y por qué.'],
     ['Ver una foto grande', 'En el informe, tocá la foto. Desde ahí también la podés guardar en el teléfono.'],
-    ['Recuperar algo borrado', 'Inspecciones → "🗑 Papelera": lo borrado queda 30 días con sus fotos. Supervisión lo recupera con "↩ Recuperar".'],
+    ['Recuperar algo borrado', 'Inspecciones → "🗑 Papelera": lo borrado queda 30 días con sus fotos. Supervisión lo recupera con "↩ Recuperar". El administrador, el supervisor y el PM pueden borrarlo definitivamente con ✖ (no se puede deshacer).'],
     ['Me pidió ingresar de nuevo', 'No se pierde nada: lo que cargás queda en el teléfono. Tocá el aviso "Tu sesión se cortó", ingresá y se envía solo.'],
     ['Elegir las planillas de un proyecto', 'Proyecto → Planillas → "Agregar desde la biblioteca". "Quitar" la saca del proyecto (no la borra).'],
     ['Crear una planilla nueva', 'Arriba → Plantillas (biblioteca de todas) → nueva. Después agregala al proyecto desde Planillas.'],
